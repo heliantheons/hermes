@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"testing"
 
-	cryptoutil "github.com/heliantheon/common/crypto"
+	cryptoutil "github.com/heliantheons/common/crypto"
 )
 
 func TestEncryptApplicationSeedRoundTrip(t *testing.T) {

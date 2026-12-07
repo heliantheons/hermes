@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/heliantheon/hermes/internal/models"
+	"github.com/heliantheons/hermes/internal/models"
 )
 
 func TestNewRelationshipResponseExposesMutationIdentifier(t *testing.T) {

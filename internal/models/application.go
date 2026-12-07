@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-json-experiment/json"
 
-	"github.com/heliantheon/common/logger"
+	"github.com/heliantheons/common/logger"
 )
 
 // Application 应用（控制 id_token、refresh_token 有效期；access_token 由服务控制）

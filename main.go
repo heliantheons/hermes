@@ -8,16 +8,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"google.golang.org/grpc"
 
-	"github.com/heliantheon/aegis-go/guard"
-	reqr "github.com/heliantheon/aegis-go/guard/requirement"
-	"github.com/heliantheon/aegis-go/utilities/relation"
-	"github.com/heliantheon/common/config"
-	"github.com/heliantheon/common/logger"
-	"github.com/heliantheon/common/observability"
-	hermesconfig "github.com/heliantheon/hermes/config"
-	hermes "github.com/heliantheon/hermes/internal"
-	hermesgrpc "github.com/heliantheon/hermes/internal/grpc"
-	hermesv1 "github.com/heliantheon/hermes/internal/grpc/v1"
+	"github.com/heliantheons/aegis-go/guard"
+	reqr "github.com/heliantheons/aegis-go/guard/requirement"
+	"github.com/heliantheons/aegis-go/utilities/relation"
+	"github.com/heliantheons/common/config"
+	"github.com/heliantheons/common/logger"
+	"github.com/heliantheons/common/observability"
+	hermesconfig "github.com/heliantheons/hermes/config"
+	hermes "github.com/heliantheons/hermes/internal"
+	hermesgrpc "github.com/heliantheons/hermes/internal/grpc"
+	hermesv1 "github.com/heliantheons/hermes/internal/grpc/v1"
 )
 
 func main() {
