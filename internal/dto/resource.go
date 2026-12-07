@@ -1,8 +1,8 @@
 package dto
 
 import (
-	"github.com/heliantheon/common/patch"
-	"github.com/heliantheon/hermes/internal/models"
+	"github.com/heliantheons/common/patch"
+	"github.com/heliantheons/hermes/internal/models"
 )
 
 // ==================== Application-Service Relation ====================

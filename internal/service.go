@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/heliantheon/hermes/config"
+	"github.com/heliantheons/hermes/config"
 )
 
 // Services 聚合 Hermes 各领域服务。

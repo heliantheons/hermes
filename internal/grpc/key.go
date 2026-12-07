@@ -8,10 +8,10 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	hermes "github.com/heliantheon/hermes/internal"
-	"github.com/heliantheon/hermes/internal/dto"
-	hermesv1 "github.com/heliantheon/hermes/internal/grpc/v1"
-	"github.com/heliantheon/hermes/internal/models"
+	hermes "github.com/heliantheons/hermes/internal"
+	"github.com/heliantheons/hermes/internal/dto"
+	hermesv1 "github.com/heliantheons/hermes/internal/grpc/v1"
+	"github.com/heliantheons/hermes/internal/models"
 )
 
 type keyServiceServer struct {

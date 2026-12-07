@@ -10,13 +10,13 @@ import (
 	"github.com/go-json-experiment/json"
 	"gorm.io/gorm"
 
-	"github.com/heliantheon/common/filter"
-	"github.com/heliantheon/common/helpers"
-	"github.com/heliantheon/common/pagination"
-	"github.com/heliantheon/common/patch"
-	"github.com/heliantheon/hermes/internal/dto"
-	"github.com/heliantheon/hermes/internal/models"
-	"github.com/heliantheon/hermes/internal/validation"
+	"github.com/heliantheons/common/filter"
+	"github.com/heliantheons/common/helpers"
+	"github.com/heliantheons/common/pagination"
+	"github.com/heliantheons/common/patch"
+	"github.com/heliantheons/hermes/internal/dto"
+	"github.com/heliantheons/hermes/internal/models"
+	"github.com/heliantheons/hermes/internal/validation"
 )
 
 // ==================== Domain 相关 ====================

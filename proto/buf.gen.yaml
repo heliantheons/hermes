@@ -3,7 +3,7 @@ managed:
   enabled: true
   override:
     - file_option: go_package_prefix
-      value: github.com/heliantheon/hermes/internal/grpc
+      value: github.com/heliantheons/hermes/internal/grpc
 plugins:
   - remote: buf.build/protocolbuffers/go
     out: ../internal/grpc

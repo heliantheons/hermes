@@ -7,11 +7,11 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"gorm.io/gorm"
 
-	"github.com/heliantheon/common/pagination"
-	hermes "github.com/heliantheon/hermes/internal"
-	"github.com/heliantheon/hermes/internal/dto"
-	hermesv1 "github.com/heliantheon/hermes/internal/grpc/v1"
-	"github.com/heliantheon/hermes/internal/models"
+	"github.com/heliantheons/common/pagination"
+	hermes "github.com/heliantheons/hermes/internal"
+	"github.com/heliantheons/hermes/internal/dto"
+	hermesv1 "github.com/heliantheons/hermes/internal/grpc/v1"
+	"github.com/heliantheons/hermes/internal/models"
 )
 
 type userServiceServer struct {

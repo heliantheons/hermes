@@ -8,10 +8,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
-	"github.com/heliantheon/common/logger"
-	"github.com/heliantheon/common/pagination"
-	"github.com/heliantheon/hermes/internal/dto"
-	"github.com/heliantheon/hermes/internal/models"
+	"github.com/heliantheons/common/logger"
+	"github.com/heliantheons/common/pagination"
+	"github.com/heliantheons/hermes/internal/dto"
+	"github.com/heliantheons/hermes/internal/models"
 )
 
 // Handler 管理服务处理器

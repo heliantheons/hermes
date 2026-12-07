@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	pasetokit "github.com/heliantheon/aegis-go/utilities/paseto"
+	pasetokit "github.com/heliantheons/aegis-go/utilities/paseto"
 )
 
 var (

@@ -3,7 +3,7 @@ package hermes
 import (
 	"testing"
 
-	"github.com/heliantheon/common/filter"
+	"github.com/heliantheons/common/filter"
 )
 
 func TestApplicationFiltersAllowExactApplicationID(t *testing.T) {

@@ -7,12 +7,12 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/heliantheon/common/pagination"
-	"github.com/heliantheon/common/patch"
-	hermes "github.com/heliantheon/hermes/internal"
-	"github.com/heliantheon/hermes/internal/dto"
-	hermesv1 "github.com/heliantheon/hermes/internal/grpc/v1"
-	"github.com/heliantheon/hermes/internal/models"
+	"github.com/heliantheons/common/pagination"
+	"github.com/heliantheons/common/patch"
+	hermes "github.com/heliantheons/hermes/internal"
+	"github.com/heliantheons/hermes/internal/dto"
+	hermesv1 "github.com/heliantheons/hermes/internal/grpc/v1"
+	"github.com/heliantheons/hermes/internal/models"
 )
 
 type resourceServiceServer struct {
