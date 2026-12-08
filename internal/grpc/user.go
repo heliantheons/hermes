@@ -2,6 +2,7 @@ package grpc
 
 import (
 	"context"
+	"log/slog"
 
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -17,10 +18,11 @@ import (
 type userServiceServer struct {
 	hermesv1.UnimplementedUserServiceServer
 	svc *hermes.UserService
+	log *slog.Logger
 }
 
-func NewUserServiceServer(svc *hermes.UserService) hermesv1.UserServiceServer {
-	return &userServiceServer{svc: svc}
+func NewUserServiceServer(svc *hermes.UserService, log *slog.Logger) hermesv1.UserServiceServer {
+	return &userServiceServer{svc: svc, log: log}
 }
 
 func (s *userServiceServer) GetByOpenID(ctx context.Context, req *hermesv1.OpenIDRequest) (*hermesv1.User, error) {
@@ -58,7 +60,7 @@ func (s *userServiceServer) GetByPhonePlain(ctx context.Context, req *hermesv1.G
 func (s *userServiceServer) GetDecryptedUser(ctx context.Context, req *hermesv1.OpenIDRequest) (*hermesv1.DecryptedUser, error) {
 	u, err := s.svc.GetDecryptedUserByOpenID(ctx, req.GetOpenid())
 	if err != nil {
-		return nil, toStatus(err)
+		return nil, writeUserLookupError(ctx, s.log, err)
 	}
 	return decryptedUserToProto(u), nil
 }
