@@ -7,7 +7,7 @@ require (
 	github.com/go-json-experiment/json v0.0.0-20260214004413-d219187c3433
 	github.com/heliantheons/aegis-go/guard v0.0.3
 	github.com/heliantheons/aegis-go/utilities v0.0.3
-	github.com/heliantheons/common v0.0.4
+	github.com/heliantheons/common v0.0.6
 	google.golang.org/grpc v1.83.0
 	google.golang.org/protobuf v1.36.11
 	gorm.io/gorm v1.30.0

@@ -3,9 +3,9 @@ package grpc
 import (
 	"errors"
 
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 	"gorm.io/gorm"
+
+	"github.com/heliantheons/common/errs"
 )
 
 func toStatus(err error) error {
@@ -13,13 +13,10 @@ func toStatus(err error) error {
 		return nil
 	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return status.Error(codes.NotFound, err.Error())
+		return errs.Wrap(errs.KindNotFound, "resource not found", err)
 	}
 	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return status.Error(codes.AlreadyExists, err.Error())
+		return errs.Wrap(errs.KindConflict, "resource already exists", err)
 	}
-	if st, ok := status.FromError(err); ok {
-		return st.Err()
-	}
-	return status.Error(codes.Internal, err.Error())
+	return errs.FromGRPC(err)
 }

@@ -12,6 +12,7 @@ import (
 	reqr "github.com/heliantheons/aegis-go/guard/requirement"
 	"github.com/heliantheons/aegis-go/utilities/relation"
 	"github.com/heliantheons/common/config"
+	"github.com/heliantheons/common/errs"
 	"github.com/heliantheons/common/logger"
 	"github.com/heliantheons/common/observability"
 	hermesconfig "github.com/heliantheons/hermes/config"
@@ -70,7 +71,10 @@ func newGRPCServer(services *hermes.Services) (*grpc.Server, net.Listener, error
 		return nil, nil, fmt.Errorf("gRPC listen 失败: %w", err)
 	}
 
-	s := grpc.NewServer(grpc.StatsHandler(observability.GRPCServerStatsHandler()))
+	s := grpc.NewServer(
+		grpc.StatsHandler(observability.GRPCServerStatsHandler()),
+		grpc.UnaryInterceptor(errs.UnaryServerInterceptor(nil)),
+	)
 	hermesv1.RegisterProvisionServiceServer(s, hermesgrpc.NewProvisionServiceServer(services.Provision))
 	hermesv1.RegisterResourceServiceServer(s, hermesgrpc.NewResourceServiceServer(services.Resource))
 	hermesv1.RegisterKeyServiceServer(s, hermesgrpc.NewKeyServiceServer(services.Key))
