@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net"
 
 	"github.com/gin-gonic/gin"
@@ -13,7 +12,7 @@ import (
 	reqr "github.com/heliantheons/aegis-go/guard/requirement"
 	"github.com/heliantheons/aegis-go/utilities/relation"
 	"github.com/heliantheons/common/config"
-	platformlog "github.com/heliantheons/common/log"
+	"github.com/heliantheons/common/errs"
 	"github.com/heliantheons/common/logger"
 	"github.com/heliantheons/common/observability"
 	hermesconfig "github.com/heliantheons/hermes/config"
@@ -30,10 +29,6 @@ func main() {
 		Debug:  config.IsDebug(),
 	})
 	defer logger.Sync()
-	lookupLog, err := platformlog.New(platformlog.Config{Service: "hermes"})
-	if err != nil {
-		logger.Fatalf("初始化 Hermes 错误日志失败: %v", err)
-	}
 	shutdownTracing, err := observability.Init(context.Background(), observability.Config{ServiceName: "hermes"})
 	if err != nil {
 		logger.Warnf("初始化 OpenTelemetry 失败，链路追踪保持降级: %v", err)
@@ -51,7 +46,7 @@ func main() {
 		logger.Fatalf("初始化 Hermes 失败: %v", err)
 	}
 
-	grpcServer, lis, err := newGRPCServer(services, lookupLog)
+	grpcServer, lis, err := newGRPCServer(services)
 	if err != nil {
 		logger.Fatalf("初始化 Hermes gRPC 服务失败: %v", err)
 	}
@@ -69,18 +64,21 @@ func initTokenManager() {
 	}
 }
 
-func newGRPCServer(services *hermes.Services, lookupLog *slog.Logger) (*grpc.Server, net.Listener, error) {
+func newGRPCServer(services *hermes.Services) (*grpc.Server, net.Listener, error) {
 	lc := net.ListenConfig{}
 	lis, err := lc.Listen(context.Background(), "tcp", ":50051")
 	if err != nil {
 		return nil, nil, fmt.Errorf("gRPC listen 失败: %w", err)
 	}
 
-	s := grpc.NewServer(grpc.StatsHandler(observability.GRPCServerStatsHandler()))
+	s := grpc.NewServer(
+		grpc.StatsHandler(observability.GRPCServerStatsHandler()),
+		grpc.UnaryInterceptor(errs.UnaryServerInterceptor(nil)),
+	)
 	hermesv1.RegisterProvisionServiceServer(s, hermesgrpc.NewProvisionServiceServer(services.Provision))
 	hermesv1.RegisterResourceServiceServer(s, hermesgrpc.NewResourceServiceServer(services.Resource))
 	hermesv1.RegisterKeyServiceServer(s, hermesgrpc.NewKeyServiceServer(services.Key))
-	hermesv1.RegisterUserServiceServer(s, hermesgrpc.NewUserServiceServer(services.User, lookupLog))
+	hermesv1.RegisterUserServiceServer(s, hermesgrpc.NewUserServiceServer(services.User))
 	return s, lis, nil
 }
 

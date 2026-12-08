@@ -8,4 +8,4 @@ Hermes 是负责「数据」的那个服务：身份、应用、服务、域、�
 
 Hermes owns the identity, application, service, domain, credential, group, and relationship data. It exposes HTTP APIs for management workflows and gRPC APIs for Aegis, and it owns the protocol contract itself, versioned independently from the code.
 
-`UserService.GetDecryptedUser` returns `NotFound` for a missing user and a distinct gRPC status for system failures. Database error text is not included in those responses.
+gRPC services classify errors via `common/errs` and translate them through `errs.UnaryServerInterceptor` so database error text is never returned to callers.
