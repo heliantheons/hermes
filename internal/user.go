@@ -10,7 +10,8 @@ import (
 
 	"gorm.io/gorm"
 
-	cryptoutil "github.com/heliantheons/common/crypto"
+	"github.com/heliantheons/common/crypto/kdf"
+	"github.com/heliantheons/common/crypto/symmetric"
 	"github.com/heliantheons/common/filter"
 	"github.com/heliantheons/common/logger"
 	"github.com/heliantheons/common/pagination"
@@ -85,7 +86,7 @@ func (s *UserService) GetDecryptedUserByOpenID(ctx context.Context, openid strin
 		if err != nil {
 			logger.Warnf("[UserService] 获取数据库加密密钥失败: %v", err)
 		} else {
-			phone, err := cryptoutil.Decrypt(key, *user.PhoneCipher, user.OpenID)
+			phone, err := symmetric.Decrypt(key, *user.PhoneCipher, user.OpenID)
 			if err != nil {
 				logger.Warnf("[UserService] 解密手机号失败: %v", err)
 			} else {
@@ -481,7 +482,7 @@ func generateRandomAvatar(seed string) string {
 }
 
 func hashPhone(phone string) string {
-	return cryptoutil.Hash(phone)
+	return kdf.SHA256Hex(phone)
 }
 
 // ==================== 凭证加解密辅助 ====================
@@ -492,7 +493,7 @@ func (s *UserService) encryptSecret(plaintext, openid string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("获取加密密钥失败: %w", err)
 	}
-	return cryptoutil.Encrypt(key, plaintext, openid)
+	return symmetric.Encrypt(key, plaintext, openid)
 }
 
 // decryptSecret 解密凭证密钥
@@ -501,7 +502,7 @@ func (s *UserService) decryptSecret(ciphertext, openid string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("获取加密密钥失败: %w", err)
 	}
-	return cryptoutil.Decrypt(key, ciphertext, openid)
+	return symmetric.Decrypt(key, ciphertext, openid)
 }
 
 // decryptCredentialSecret 解密单个凭证的 Secret（仅 TOTP 类型）

@@ -8,6 +8,8 @@ require (
 	github.com/heliantheons/aegis-go/guard v0.0.3
 	github.com/heliantheons/aegis-go/utilities v0.0.3
 	github.com/heliantheons/common v0.0.6
+	github.com/heliantheons/common/crypto/kdf v0.1.0
+	github.com/heliantheons/common/crypto/symmetric v0.1.0
 	google.golang.org/grpc v1.83.0
 	google.golang.org/protobuf v1.36.11
 	gorm.io/gorm v1.30.0

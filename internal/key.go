@@ -9,7 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
-	cryptoutil "github.com/heliantheons/common/crypto"
+	"github.com/heliantheons/common/crypto/symmetric"
 	"github.com/heliantheons/hermes/config"
 	"github.com/heliantheons/hermes/internal/dto"
 	"github.com/heliantheons/hermes/internal/models"
@@ -31,7 +31,7 @@ func generateEncryptedKey(aad string) (string, error) {
 }
 
 func encryptApplicationSeed(dbEncryptionKey, seed []byte, aad string) (string, error) {
-	encryptedKey, err := cryptoutil.EncryptAESGCM(dbEncryptionKey, seed, aad)
+	encryptedKey, err := symmetric.EncryptAESGCM(dbEncryptionKey, seed, aad)
 	if err != nil {
 		return "", fmt.Errorf("加密密钥失败: %w", err)
 	}
@@ -119,7 +119,7 @@ func (s *KeyService) getKeys(ctx context.Context, ownerType, ownerID string) ([]
 		if err != nil {
 			return nil, fmt.Errorf("解码密钥失败: %w", err)
 		}
-		decrypted, err := cryptoutil.DecryptAESGCM(dbEncKey, encrypted, ownerID)
+		decrypted, err := symmetric.DecryptAESGCM(dbEncKey, encrypted, ownerID)
 		if err != nil {
 			return nil, fmt.Errorf("解密密钥失败: %w", err)
 		}
@@ -134,7 +134,7 @@ func (s *KeyService) encryptIDPKey(plaintext, aad string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("获取数据库加密密钥失败: %w", err)
 	}
-	encrypted, err := cryptoutil.EncryptAESGCM(dbEncKey, []byte(plaintext), aad)
+	encrypted, err := symmetric.EncryptAESGCM(dbEncKey, []byte(plaintext), aad)
 	if err != nil {
 		return "", fmt.Errorf("加密 IDP secret 失败: %w", err)
 	}
@@ -150,7 +150,7 @@ func (s *KeyService) decryptIDPKey(cipherBase64, aad string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("Base64 解码失败: %w", err)
 	}
-	decrypted, err := cryptoutil.DecryptAESGCM(dbEncKey, encrypted, aad)
+	decrypted, err := symmetric.DecryptAESGCM(dbEncKey, encrypted, aad)
 	if err != nil {
 		return "", fmt.Errorf("解密 IDP secret 失败: %w", err)
 	}
