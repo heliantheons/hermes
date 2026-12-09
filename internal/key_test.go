@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"testing"
 
-	cryptoutil "github.com/heliantheons/common/crypto"
+	"github.com/heliantheons/common/crypto/symmetric"
 )
 
 func TestEncryptApplicationSeedRoundTrip(t *testing.T) {
@@ -23,7 +23,7 @@ func TestEncryptApplicationSeedRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode encrypted seed: %v", err)
 	}
-	decrypted, err := cryptoutil.DecryptAESGCM(dbEncryptionKey, ciphertext, ownerID)
+	decrypted, err := symmetric.DecryptAESGCM(dbEncryptionKey, ciphertext, ownerID)
 	if err != nil {
 		t.Fatalf("decrypt encrypted seed: %v", err)
 	}
