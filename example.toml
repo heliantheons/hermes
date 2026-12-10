@@ -25,7 +25,8 @@ conn-max-idle-time = "10m"
 
 [aegis]
 audience = "hermes"
-issuer = "https://aegis.heliannuuthus.com/api"
+# 集群内建议使用 Service 地址，例如 http://aegis.heliantheon-system.svc.cluster.local:18000/api
+endpoint = "https://aegis.heliannuuthus.com/api"
 # 由 scripts/initialize-hermes.py 生成。
 secret-key = ""
 
