@@ -27,7 +27,7 @@ func Cfg() *baseconfig.Cfg {
 // Validate 校验 Hermes 启动所需的全部配置。
 func Validate() error {
 	var errs []error
-	for _, key := range []string{"db.url", "db.enc-key", "aegis.audience", "aegis.issuer", "aegis.secret-key"} {
+	for _, key := range []string{"db.url", "db.enc-key", "aegis.audience", "aegis.endpoint", "aegis.secret-key"} {
 		if strings.TrimSpace(Cfg().GetString(key)) == "" {
 			errs = append(errs, fmt.Errorf("必需配置 %s 未设置", key))
 		}
@@ -141,13 +141,13 @@ func GetAegisAudience() string {
 	return audience
 }
 
-// GetAegisIssuer 获取 Aegis API/issuer 端点。
-func GetAegisIssuer() string {
-	issuer := strings.TrimRight(Cfg().GetString("aegis.issuer"), "/")
-	if issuer == "" {
+// GetAegisEndpoint 获取 Aegis HTTP API 端点（用于拉取公钥与调用 /check）。
+func GetAegisEndpoint() string {
+	endpoint := strings.TrimRight(Cfg().GetString("aegis.endpoint"), "/")
+	if endpoint == "" {
 		return "https://aegis.heliannuuthus.com/api"
 	}
-	return issuer
+	return endpoint
 }
 
 // GetAegisSecretKey 获取 Hermes 服务解密密钥（原始字符串）
