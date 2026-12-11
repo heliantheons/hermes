@@ -24,7 +24,7 @@ type Application struct {
 	AllowedRedirectURIs           *string `gorm:"column:redirect_uris;size:2048" json:"allowed_redirect_uris,omitempty"`
 	AllowedOrigins                *string `gorm:"column:allowed_origins;size:1024" json:"allowed_origins,omitempty"`
 	AllowedLogoutURIs             *string `gorm:"column:allowed_logout_uris;size:1024" json:"allowed_logout_uris,omitempty"`
-	IDTokenExpiresIn              uint    `gorm:"column:id_token_expires_in;not null;default:3600" json:"id_token_expires_in"`
+	IDTokenExpiresIn              uint    `gorm:"column:id_token_expires_in;not null;default:86400" json:"id_token_expires_in"`
 	RefreshTokenExpiresIn         uint    `gorm:"column:refresh_token_expires_in;not null;default:604800" json:"refresh_token_expires_in"`
 	RefreshTokenAbsoluteExpiresIn uint    `gorm:"column:refresh_token_absolute_expires_in;not null;default:0" json:"refresh_token_absolute_expires_in"`
 	// 时间戳

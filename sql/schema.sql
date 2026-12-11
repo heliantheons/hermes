@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS t_application (
     redirect_uris                   VARCHAR(2048) DEFAULT NULL,
     allowed_origins                 VARCHAR(1024) DEFAULT NULL,
     allowed_logout_uris             VARCHAR(1024) DEFAULT NULL,
-    id_token_expires_in             INTEGER NOT NULL DEFAULT 3600,
+    id_token_expires_in             INTEGER NOT NULL DEFAULT 86400,
     refresh_token_expires_in        INTEGER NOT NULL DEFAULT 604800,
     refresh_token_absolute_expires_in INTEGER NOT NULL DEFAULT 0,
     -- 时间戳
@@ -170,7 +170,7 @@ CREATE TABLE IF NOT EXISTS t_service (
     name                      VARCHAR(128)  NOT NULL,
     description               VARCHAR(512)  DEFAULT NULL,
     logo_url                  VARCHAR(512)  DEFAULT NULL,
-    access_token_expires_in   INTEGER       NOT NULL DEFAULT 7200,
+    access_token_expires_in   INTEGER       NOT NULL DEFAULT 300,
     required_identities       VARCHAR(512)  DEFAULT NULL,
     -- 时间戳
     created_at                TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
