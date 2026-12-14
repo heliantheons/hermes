@@ -23,7 +23,7 @@ type Service struct {
 	Name                 string                    `gorm:"column:name;size:128;not null"`
 	Description          *string                   `gorm:"column:description;size:512"`
 	LogoURL              *string                   `gorm:"column:logo_url;size:512"`
-	AccessTokenExpiresIn uint                      `gorm:"column:access_token_expires_in;not null;default:7200"`
+	AccessTokenExpiresIn uint                      `gorm:"column:access_token_expires_in;not null;default:300"`
 	RequiredIdentities   *string                   `gorm:"column:required_identities;size:512"`
 	CreatedAt            time.Time                 `gorm:"column:created_at;not null"`
 	UpdatedAt            time.Time                 `gorm:"column:updated_at;not null"`

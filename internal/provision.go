@@ -199,7 +199,7 @@ func (s *ProvisionService) CreateService(ctx context.Context, req *dto.ServiceCr
 		Name:                 req.Name,
 		Description:          &desc,
 		LogoURL:              req.LogoURL,
-		AccessTokenExpiresIn: 7200,
+		AccessTokenExpiresIn: 300,
 	}
 	if req.AccessTokenExpiresIn != nil {
 		svc.AccessTokenExpiresIn = *req.AccessTokenExpiresIn
@@ -335,7 +335,7 @@ func (s *ProvisionService) CreateApplication(ctx context.Context, req *dto.Appli
 		AllowedRedirectURIs:           allowedRedirectURIs,
 		AllowedOrigins:                allowedOrigins,
 		AllowedLogoutURIs:             allowedLogoutURIs,
-		IDTokenExpiresIn:              3600,
+		IDTokenExpiresIn:              86400,
 		RefreshTokenExpiresIn:         604800,
 		RefreshTokenAbsoluteExpiresIn: 0,
 	}
