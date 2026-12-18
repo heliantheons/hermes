@@ -377,30 +377,107 @@ COMMENT ON COLUMN t_group.service_id IS '所属服务';
 CREATE UNIQUE INDEX uk_group_id ON t_group (group_id);
 CREATE INDEX idx_service_id ON t_group (service_id);
 
--- ==================== 权限关系表 ====================
--- ReBAC 核心表：定义主体与资源之间的关系
+-- ==================== 策略表 ====================
+-- 服务内预制常驻 Scope 策略包
 
-CREATE TABLE IF NOT EXISTS t_relationship (
-    _id            BIGSERIAL PRIMARY KEY,
-    -- 业务字段
-    service_id     VARCHAR(32)   NOT NULL,
-    subject_type   VARCHAR(32)   NOT NULL,
-    subject_id     VARCHAR(64)   NOT NULL,
-    relation       VARCHAR(32)   NOT NULL,
-    object_type    VARCHAR(32)   NOT NULL,
-    object_id      VARCHAR(128)  NOT NULL,
-    -- 时间戳
-    expires_at     TIMESTAMP     DEFAULT NULL,
-    created_at     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
+CREATE TABLE IF NOT EXISTS t_policy (
+    _id         BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    service_id  TEXT         NOT NULL CHECK (char_length(service_id) > 0 AND service_id !~ '\s'),
+    policy_id   TEXT         NOT NULL CHECK (
+        char_length(policy_id) > 0
+        AND btrim(policy_id) = policy_id
+        AND policy_id !~ '[@/\s]'
+    ),
+    name        TEXT         NOT NULL CHECK (char_length(btrim(name)) > 0),
+    description TEXT         DEFAULT NULL,
+    scopes      TEXT[]       NOT NULL DEFAULT '{}',
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT uk_policy_service_policy UNIQUE (service_id, policy_id)
 );
 
-COMMENT ON TABLE t_relationship IS '权限关系';
-COMMENT ON COLUMN t_relationship.subject_type IS '主体类型：user/group/application';
-COMMENT ON COLUMN t_relationship.relation IS '关系：admin/owner/editor/viewer/member';
-COMMENT ON COLUMN t_relationship.object_type IS '资源类型：service/recipe/category，* 表示全部';
-COMMENT ON COLUMN t_relationship.object_id IS '资源 ID，* 表示全部';
+COMMENT ON TABLE  t_policy            IS '服务内预制常驻 Scope 策略包';
+COMMENT ON COLUMN t_policy.service_id IS '所属服务 ID（严格按服务隔离）';
+COMMENT ON COLUMN t_policy.policy_id  IS '服务内唯一引用键，关系边或其他策略通过 @<policy_id> 引用';
+COMMENT ON COLUMN t_policy.name       IS '策略展示名（管理端可自由编辑，不影响 @<policy_id> 引用）';
+COMMENT ON COLUMN t_policy.scopes     IS '包含的 scope/op 前缀路径（如 domain/application/create、app/code、*）或 @<policy_id> 引用';
+
+CREATE INDEX idx_policy_service_cursor
+    ON t_policy (service_id, _id);
+
+CREATE INDEX idx_policy_scopes_gin
+    ON t_policy USING GIN (scopes);
+
+-- ==================== 权限关系表 ====================
+-- 服务内常驻关系图边（任意普通边=EdgeLink、@<policy_id>=EdgePolicy、*=EdgePass）
+
+CREATE TABLE IF NOT EXISTS t_relationship (
+    _id         BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    service_id  TEXT         NOT NULL CHECK (char_length(service_id) > 0 AND service_id !~ '\s'),
+    entity      TEXT         NOT NULL CHECK (
+        entity !~ '\s'
+        AND position(':' IN entity) > 1
+        AND char_length(entity) > position(':' IN entity)
+    ),
+    relation    TEXT         NOT NULL CHECK (char_length(relation) > 0 AND relation !~ '\s'),
+    target      TEXT         NOT NULL CHECK (
+        target !~ '\s'
+        AND position(':' IN target) > 1
+        AND char_length(target) > position(':' IN target)
+    ),
+    expires_at  TIMESTAMPTZ  DEFAULT NULL,
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT chk_relationship_no_self_loop CHECK (entity <> target),
+    CONSTRAINT uk_relationship UNIQUE (service_id, entity, relation, target) INCLUDE (expires_at)
+);
+
+COMMENT ON TABLE  t_relationship            IS '服务内常驻关系图边（任意普通边=EdgeLink、@<policy_id>=EdgePolicy、*=EdgePass）';
+COMMENT ON COLUMN t_relationship.service_id IS '所属服务 ID（严格按服务隔离）';
+COMMENT ON COLUMN t_relationship.entity     IS '起点节点（type:id，如 user:u1、team:dev、domain:platform）';
+COMMENT ON COLUMN t_relationship.relation   IS '边类型与业务标签（任意非@非*普通聚合边、@<policy_id> 策略边、或 * 透传边）';
+COMMENT ON COLUMN t_relationship.target     IS '终点节点（type:id，如 team:dev、domain:platform、app:atlas）';
 COMMENT ON COLUMN t_relationship.expires_at IS '过期时间（NULL=永不过期）';
 
-CREATE UNIQUE INDEX uk_relationship ON t_relationship (service_id, subject_type, subject_id, relation, object_type, object_id);
-CREATE INDEX idx_permission_check ON t_relationship (service_id, subject_type, subject_id, object_type, object_id);
-CREATE INDEX idx_group_member ON t_relationship (service_id, object_type, object_id, relation);
+CREATE INDEX idx_relationship_service_cursor
+    ON t_relationship (service_id, _id);
+
+CREATE INDEX idx_relationship_skeleton
+    ON t_relationship (service_id, _id)
+    WHERE NOT starts_with(entity, 'user:');
+
+CREATE INDEX idx_relationship_reverse
+    ON t_relationship (service_id, target, relation, _id)
+    INCLUDE (entity, expires_at);
+
+CREATE INDEX idx_relationship_relation
+    ON t_relationship (service_id, relation, _id)
+    INCLUDE (entity, target, expires_at);
+
+CREATE INDEX idx_relationship_expires_at
+    ON t_relationship (expires_at)
+    WHERE expires_at IS NOT NULL;
+
+-- ==================== 权限增量同步水位表 ====================
+-- 短周期无行锁追加表，供 Aegis 增量追平与删边对账（不承载审计）
+
+CREATE TABLE IF NOT EXISTS t_authz_change (
+    seq         BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    service_id  TEXT         NOT NULL CHECK (char_length(service_id) > 0 AND service_id !~ '\s'),
+    kind        SMALLINT     NOT NULL CHECK (kind IN (1, 2)),
+    op          SMALLINT     NOT NULL CHECK (op IN (1, 2)),
+    is_skeleton BOOLEAN      NOT NULL DEFAULT TRUE,
+    entity_key  TEXT         NOT NULL CHECK (char_length(entity_key) > 0),
+    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+COMMENT ON TABLE t_authz_change IS '短周期权限增量同步水位（定时清理，供 Aegis 增量追平与删边对账，不承载审计）';
+
+CREATE INDEX idx_authz_change_service_seq
+    ON t_authz_change (service_id, seq)
+    INCLUDE (kind, op, is_skeleton, entity_key);
+
+CREATE INDEX idx_authz_change_created_at
+    ON t_authz_change (created_at);

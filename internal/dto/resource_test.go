@@ -12,17 +12,15 @@ func TestNewRelationshipResponseExposesMutationIdentifier(t *testing.T) {
 
 	createdAt := time.Date(2026, time.August, 26, 12, 0, 0, 0, time.UTC)
 	response := NewRelationshipResponse(&models.Relationship{
-		ID:          42,
-		ServiceID:   "hermes",
-		SubjectType: "user",
-		SubjectID:   "user-1",
-		Relation:    "viewer",
-		ObjectType:  "resource",
-		ObjectID:    "resource-1",
-		CreatedAt:   createdAt,
+		ID:        42,
+		ServiceID: "hermes",
+		Entity:    "user:user-1",
+		Relation:  "viewer",
+		Target:    "resource:resource-1",
+		CreatedAt: createdAt,
 	})
 
-	if response.RelationshipID != 42 {
-		t.Fatalf("relationship id = %d, want 42", response.RelationshipID)
+	if response.RelationshipID != 42 || response.SubjectType != "user" || response.SubjectID != "user-1" || response.ObjectType != "resource" || response.ObjectID != "resource-1" {
+		t.Fatalf("unexpected relationship response = %+v", response)
 	}
 }

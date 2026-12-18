@@ -272,6 +272,12 @@ func (s *ProvisionService) DeleteService(ctx context.Context, serviceID string) 
 		if err := tx.Where("service_id = ?", serviceID).Delete(&models.Relationship{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("service_id = ?", serviceID).Delete(&models.Policy{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("service_id = ?", serviceID).Delete(&models.AuthzChange{}).Error; err != nil {
+			return err
+		}
 		if err := tx.Where("service_id = ?", serviceID).Delete(&models.Group{}).Error; err != nil {
 			return err
 		}

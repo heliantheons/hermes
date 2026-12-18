@@ -2,8 +2,11 @@ package hermes
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/heliantheons/common/filter"
 	"github.com/heliantheons/common/logger"
@@ -80,35 +83,50 @@ func (s *ResourceService) CreateRelationship(ctx context.Context, req *dto.Relat
 	}
 
 	rel := &models.Relationship{
-		ServiceID:   req.ServiceID,
-		SubjectType: req.SubjectType,
-		SubjectID:   req.SubjectID,
-		Relation:    req.Relation,
-		ObjectType:  req.ObjectType,
-		ObjectID:    req.ObjectID,
-		ExpiresAt:   expiresAt,
+		ServiceID: req.ServiceID,
+		Entity:    models.FormatEntity(req.SubjectType, req.SubjectID),
+		Relation:  req.Relation,
+		Target:    models.FormatEntity(req.ObjectType, req.ObjectID),
+		ExpiresAt: expiresAt,
 	}
-	if err := s.db.WithContext(ctx).Create(rel).Error; err != nil {
-		return nil, fmt.Errorf("创建关系失败: %w", err)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(rel).Error; err != nil {
+			return fmt.Errorf("创建关系失败: %w", err)
+		}
+		_, err := recordAuthzChange(tx, rel.ServiceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return rel, nil
 }
 
 // DeleteRelationship 删除关系
 func (s *ResourceService) DeleteRelationship(ctx context.Context, req *dto.RelationshipDeleteRequest) error {
-	if err := s.db.WithContext(ctx).Where(
-		"service_id = ? AND subject_type = ? AND subject_id = ? AND relation = ? AND object_type = ? AND object_id = ?",
-		req.ServiceID, req.SubjectType, req.SubjectID, req.Relation, req.ObjectType, req.ObjectID,
-	).Delete(&models.Relationship{}).Error; err != nil {
-		return fmt.Errorf("删除关系失败: %w", err)
-	}
-	return nil
+	entity := models.FormatEntity(req.SubjectType, req.SubjectID)
+	target := models.FormatEntity(req.ObjectType, req.ObjectID)
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Where(
+			"service_id = ? AND entity = ? AND relation = ? AND target = ?",
+			req.ServiceID, entity, req.Relation, target,
+		).Delete(&models.Relationship{})
+		if res.Error != nil {
+			return fmt.Errorf("删除关系失败: %w", res.Error)
+		}
+		if res.RowsAffected > 0 {
+			_, err := recordAuthzChange(tx, req.ServiceID, models.AuthzKindRelationship, models.AuthzOpDelete, isSkeletonEntity(entity), entity)
+			return err
+		}
+		return nil
+	})
 }
 
 var relationshipFilters = filter.Whitelist{
-	"service_id":   {filter.Eq},
-	"subject_type": {filter.Eq},
-	"subject_id":   {filter.Eq},
+	"service_id": {filter.Eq},
+	"entity":     {filter.Eq},
+	"relation":   {filter.Eq},
+	"target":     {filter.Eq},
 }
 
 // ListRelationships 列出关系（游标分页）
@@ -121,7 +139,8 @@ func (s *ResourceService) ListRelationships(ctx context.Context, req *dto.ListRe
 // ListRelationshipsBySubject 按精确条件查询关系（不分页），供内部服务调用
 func (s *ResourceService) ListRelationshipsBySubject(ctx context.Context, serviceID, subjectType, subjectID string) ([]models.Relationship, error) {
 	var rels []models.Relationship
-	query := s.db.WithContext(ctx).Where("service_id = ? AND subject_type = ? AND subject_id = ?", serviceID, subjectType, subjectID)
+	entity := models.FormatEntity(subjectType, subjectID)
+	query := s.db.WithContext(ctx).Where("service_id = ? AND entity = ?", serviceID, entity)
 	if err := query.Find(&rels).Error; err != nil {
 		return nil, fmt.Errorf("查询关系失败: %w", err)
 	}
@@ -130,40 +149,49 @@ func (s *ResourceService) ListRelationshipsBySubject(ctx context.Context, servic
 
 // UpdateRelationship 更新关系（JSON Merge Patch 语义）
 func (s *ResourceService) UpdateRelationship(ctx context.Context, req *dto.RelationshipUpdateRequest) (*models.Relationship, error) {
+	entity := models.FormatEntity(req.SubjectType, req.SubjectID)
+	target := models.FormatEntity(req.ObjectType, req.ObjectID)
 	var rel models.Relationship
-	if err := s.db.WithContext(ctx).Where(
-		"service_id = ? AND subject_type = ? AND subject_id = ? AND relation = ? AND object_type = ? AND object_id = ?",
-		req.ServiceID, req.SubjectType, req.SubjectID, req.Relation, req.ObjectType, req.ObjectID,
-	).First(&rel).Error; err != nil {
-		return nil, fmt.Errorf("关系不存在: %w", err)
-	}
-
-	updates := patch.Collect(
-		patch.Field("relation", req.NewRelation),
-	)
-
-	if req.ExpiresAt.IsPresent() {
-		if req.ExpiresAt.IsNull() {
-			updates["expires_at"] = nil
-		} else {
-			exp, err := time.Parse(time.RFC3339, req.ExpiresAt.Value())
-			if err != nil {
-				return nil, fmt.Errorf("解析过期时间失败: %w", err)
-			}
-			updates["expires_at"] = exp
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where(
+			"service_id = ? AND entity = ? AND relation = ? AND target = ?",
+			req.ServiceID, entity, req.Relation, target,
+		).First(&rel).Error; err != nil {
+			return fmt.Errorf("关系不存在: %w", err)
 		}
-	}
 
-	if len(updates) == 0 {
-		return &rel, nil
-	}
+		updates := patch.Collect(
+			patch.Field("relation", req.NewRelation),
+		)
 
-	if err := s.db.WithContext(ctx).Model(&rel).Updates(updates).Error; err != nil {
-		return nil, fmt.Errorf("更新关系失败: %w", err)
-	}
+		if req.ExpiresAt.IsPresent() {
+			if req.ExpiresAt.IsNull() {
+				updates["expires_at"] = nil
+			} else {
+				exp, err := time.Parse(time.RFC3339, req.ExpiresAt.Value())
+				if err != nil {
+					return fmt.Errorf("解析过期时间失败: %w", err)
+				}
+				updates["expires_at"] = exp
+			}
+		}
 
-	if err := s.db.WithContext(ctx).First(&rel, rel.ID).Error; err != nil {
-		return nil, fmt.Errorf("获取更新后的关系失败: %w", err)
+		if len(updates) == 0 {
+			return nil
+		}
+		updates["updated_at"] = time.Now().UTC()
+
+		if err := tx.Model(&rel).Updates(updates).Error; err != nil {
+			return fmt.Errorf("更新关系失败: %w", err)
+		}
+		if err := tx.First(&rel, rel.ID).Error; err != nil {
+			return fmt.Errorf("获取更新后的关系失败: %w", err)
+		}
+		_, err := recordAuthzChange(tx, rel.ServiceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &rel, nil
 }
@@ -171,8 +199,9 @@ func (s *ResourceService) UpdateRelationship(ctx context.Context, req *dto.Relat
 // ==================== App Service Relationship 相关（RESTful 风格）====================
 
 var appServiceRelationshipFilters = filter.Whitelist{
-	"subject_type": {filter.Eq},
-	"subject_id":   {filter.Eq},
+	"entity":   {filter.Eq},
+	"relation": {filter.Eq},
+	"target":   {filter.Eq},
 }
 
 // verifyAppServiceAccess 验证应用是否有权访问该服务
@@ -218,16 +247,21 @@ func (s *ResourceService) CreateAppServiceRelationship(ctx context.Context, appI
 	}
 
 	rel := &models.Relationship{
-		ServiceID:   serviceID,
-		SubjectType: req.SubjectType,
-		SubjectID:   req.SubjectID,
-		Relation:    req.Relation,
-		ObjectType:  req.ObjectType,
-		ObjectID:    req.ObjectID,
-		ExpiresAt:   expiresAt,
+		ServiceID: serviceID,
+		Entity:    models.FormatEntity(req.SubjectType, req.SubjectID),
+		Relation:  req.Relation,
+		Target:    models.FormatEntity(req.ObjectType, req.ObjectID),
+		ExpiresAt: expiresAt,
 	}
-	if err := s.db.WithContext(ctx).Create(rel).Error; err != nil {
-		return nil, fmt.Errorf("创建关系失败: %w", err)
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(rel).Error; err != nil {
+			return fmt.Errorf("创建关系失败: %w", err)
+		}
+		_, err := recordAuthzChange(tx, rel.ServiceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return rel, nil
 }
@@ -239,36 +273,43 @@ func (s *ResourceService) UpdateAppServiceRelationship(ctx context.Context, appI
 	}
 
 	var rel models.Relationship
-	if err := s.db.WithContext(ctx).Where("_id = ? AND service_id = ?", relationshipID, serviceID).First(&rel).Error; err != nil {
-		return nil, fmt.Errorf("关系不存在: %w", err)
-	}
-
-	updates := patch.Collect(
-		patch.Field("relation", req.NewRelation),
-	)
-
-	if req.ExpiresAt.IsPresent() {
-		if req.ExpiresAt.IsNull() {
-			updates["expires_at"] = nil
-		} else {
-			exp, err := time.Parse(time.RFC3339, req.ExpiresAt.Value())
-			if err != nil {
-				return nil, fmt.Errorf("解析过期时间失败: %w", err)
-			}
-			updates["expires_at"] = exp
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("_id = ? AND service_id = ?", relationshipID, serviceID).First(&rel).Error; err != nil {
+			return fmt.Errorf("关系不存在: %w", err)
 		}
-	}
 
-	if len(updates) == 0 {
-		return &rel, nil
-	}
+		updates := patch.Collect(
+			patch.Field("relation", req.NewRelation),
+		)
 
-	if err := s.db.WithContext(ctx).Model(&rel).Updates(updates).Error; err != nil {
-		return nil, fmt.Errorf("更新关系失败: %w", err)
-	}
+		if req.ExpiresAt.IsPresent() {
+			if req.ExpiresAt.IsNull() {
+				updates["expires_at"] = nil
+			} else {
+				exp, err := time.Parse(time.RFC3339, req.ExpiresAt.Value())
+				if err != nil {
+					return fmt.Errorf("解析过期时间失败: %w", err)
+				}
+				updates["expires_at"] = exp
+			}
+		}
 
-	if err := s.db.WithContext(ctx).First(&rel, rel.ID).Error; err != nil {
-		return nil, fmt.Errorf("获取更新后的关系失败: %w", err)
+		if len(updates) == 0 {
+			return nil
+		}
+		updates["updated_at"] = time.Now().UTC()
+
+		if err := tx.Model(&rel).Updates(updates).Error; err != nil {
+			return fmt.Errorf("更新关系失败: %w", err)
+		}
+		if err := tx.First(&rel, rel.ID).Error; err != nil {
+			return fmt.Errorf("获取更新后的关系失败: %w", err)
+		}
+		_, err := recordAuthzChange(tx, rel.ServiceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
+		return err
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &rel, nil
 }
@@ -278,8 +319,18 @@ func (s *ResourceService) DeleteAppServiceRelationship(ctx context.Context, appI
 	if err := s.verifyAppServiceAccess(ctx, appID, serviceID); err != nil {
 		return err
 	}
-	if err := s.db.WithContext(ctx).Where("_id = ? AND service_id = ?", relationshipID, serviceID).Delete(&models.Relationship{}).Error; err != nil {
-		return fmt.Errorf("删除关系失败: %w", err)
-	}
-	return nil
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var rel models.Relationship
+		if err := tx.Where("_id = ? AND service_id = ?", relationshipID, serviceID).First(&rel).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return fmt.Errorf("查询关系失败: %w", err)
+		}
+		if err := tx.Delete(&rel).Error; err != nil {
+			return fmt.Errorf("删除关系失败: %w", err)
+		}
+		_, err := recordAuthzChange(tx, serviceID, models.AuthzKindRelationship, models.AuthzOpDelete, isSkeletonEntity(rel.Entity), rel.Entity)
+		return err
+	})
 }
