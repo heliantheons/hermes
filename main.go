@@ -183,6 +183,27 @@ func startHTTP(services *hermes.Services) {
 			relationships.DELETE("", adminRelation, handler.DeleteRelationship)
 		}
 
+		serviceAuthz := api.Group("/services/:service_id")
+		{
+			policies := serviceAuthz.Group("/policies")
+			{
+				policies.GET("", handler.ListPolicies)
+				policies.POST("", adminRelation, handler.CreatePolicy)
+				policies.GET("/:policy_id", handler.GetPolicy)
+				policies.PATCH("/:policy_id", adminRelation, handler.UpdatePolicy)
+				policies.DELETE("/:policy_id", adminRelation, handler.DeletePolicy)
+				policies.GET("/:policy_id/references", handler.ListPolicyReferences)
+			}
+
+			edges := serviceAuthz.Group("/edges")
+			{
+				edges.GET("", handler.ListEdges)
+				edges.POST("", adminRelation, handler.CreateEdge)
+				edges.PATCH("/:edge_id", adminRelation, handler.UpdateEdge)
+				edges.DELETE("/:edge_id", adminRelation, handler.DeleteEdge)
+			}
+		}
+
 		groups := api.Group("/groups")
 		{
 			groups.GET("", handler.ListGroups)

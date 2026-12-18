@@ -246,14 +246,16 @@ func appServiceRelationToProto(r *models.ApplicationServiceRelation) *hermesv1.A
 }
 
 func relationshipToProto(r *models.Relationship) *hermesv1.Relationship {
+	subType, subID := models.SplitEntity(r.Entity)
+	objType, objID := models.SplitEntity(r.Target)
 	pb := &hermesv1.Relationship{
 		Id:          safeUint32(r.ID),
 		ServiceId:   r.ServiceID,
-		SubjectType: r.SubjectType,
-		SubjectId:   r.SubjectID,
+		SubjectType: subType,
+		SubjectId:   subID,
 		Relation:    r.Relation,
-		ObjectType:  r.ObjectType,
-		ObjectId:    r.ObjectID,
+		ObjectType:  objType,
+		ObjectId:    objID,
 		CreatedAt:   timestamppb.New(r.CreatedAt),
 	}
 	if r.ExpiresAt != nil {

@@ -18,6 +18,7 @@ import (
 type Handler struct {
 	provision *ProvisionService
 	resource  *ResourceService
+	authz     *AuthzService
 	key       *KeyService
 	user      *UserService
 }
@@ -27,6 +28,7 @@ func NewHandler(services *Services) *Handler {
 	return &Handler{
 		provision: services.Provision,
 		resource:  services.Resource,
+		authz:     services.Authz,
 		key:       services.Key,
 		user:      services.User,
 	}

@@ -13,6 +13,7 @@ type Services struct {
 	User      *UserService
 	Provision *ProvisionService
 	Resource  *ResourceService
+	Authz     *AuthzService
 	Key       *KeyService
 }
 
@@ -47,10 +48,12 @@ func NewServices(db *gorm.DB) (*Services, error) {
 	}
 
 	keySvc := &KeyService{db: db}
+	authzSvc := &AuthzService{db: db, publisher: noopAuthzPublisher{}}
 	return &Services{
 		User:      &UserService{db: db},
 		Provision: &ProvisionService{db: db, keySvc: keySvc},
 		Resource:  &ResourceService{db: db},
+		Authz:     authzSvc,
 		Key:       keySvc,
 	}, nil
 }
