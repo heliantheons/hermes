@@ -182,7 +182,7 @@ func sleepWithContext(ctx context.Context, d time.Duration) bool {
 
 // notifyAuthzChanged 在当前数据库事务内发送 PostgreSQL NOTIFY（事务提交才投递，回滚自动丢弃）。
 func notifyAuthzChanged(tx *gorm.DB, notice AuthzNotice) error {
-	if tx == nil || tx.Dialector == nil || tx.Dialector.Name() != "postgres" {
+	if tx == nil || tx.Dialector == nil || tx.Name() != "postgres" {
 		return nil
 	}
 	payload, err := json.Marshal(notice)

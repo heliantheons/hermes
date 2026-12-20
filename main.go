@@ -45,7 +45,7 @@ func main() {
 	if err != nil {
 		logger.Fatalf("初始化 Hermes 失败: %v", err)
 	}
-	if db.Dialector.Name() == "postgres" {
+	if db.Name() == "postgres" {
 		go services.Authz.Broker().RunPGListener(context.Background(), hermesconfig.Cfg().GetString("db.url"))
 	}
 
