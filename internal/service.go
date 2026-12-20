@@ -48,7 +48,11 @@ func NewServices(db *gorm.DB) (*Services, error) {
 	}
 
 	keySvc := &KeyService{db: db}
-	authzSvc := &AuthzService{db: db, publisher: noopAuthzPublisher{}}
+	authzSvc := &AuthzService{
+		db:        db,
+		broker:    NewAuthzBroker(),
+		publisher: noopAuthzPublisher{},
+	}
 	return &Services{
 		User:      &UserService{db: db},
 		Provision: &ProvisionService{db: db, keySvc: keySvc},

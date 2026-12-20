@@ -459,25 +459,3 @@ CREATE INDEX idx_relationship_relation
 CREATE INDEX idx_relationship_expires_at
     ON t_relationship (expires_at)
     WHERE expires_at IS NOT NULL;
-
--- ==================== 权限增量同步水位表 ====================
--- 短周期无行锁追加表，供 Aegis 增量追平与删边对账（不承载审计）
-
-CREATE TABLE IF NOT EXISTS t_authz_change (
-    seq         BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    service_id  TEXT         NOT NULL CHECK (char_length(service_id) > 0 AND service_id !~ '\s'),
-    kind        SMALLINT     NOT NULL CHECK (kind IN (1, 2)),
-    op          SMALLINT     NOT NULL CHECK (op IN (1, 2)),
-    is_skeleton BOOLEAN      NOT NULL DEFAULT TRUE,
-    entity_key  TEXT         NOT NULL CHECK (char_length(entity_key) > 0),
-    created_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW()
-);
-
-COMMENT ON TABLE t_authz_change IS '短周期权限增量同步水位（定时清理，供 Aegis 增量追平与删边对账，不承载审计）';
-
-CREATE INDEX idx_authz_change_service_seq
-    ON t_authz_change (service_id, seq)
-    INCLUDE (kind, op, is_skeleton, entity_key);
-
-CREATE INDEX idx_authz_change_created_at
-    ON t_authz_change (created_at);

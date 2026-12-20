@@ -17,19 +17,25 @@ import (
 	"github.com/heliantheons/hermes/internal/models"
 )
 
-// AuthzEventPublisher 权限变更事件发布接口（预留给 Keryx 事件流，供 Aegis 与独立审计服务订阅）。
+// AuthzEventPublisher 权限变更事件发布接口（预留给 Keryx 事件流，供独立审计服务订阅）。
 type AuthzEventPublisher interface {
-	PublishAuthzChanged(ctx context.Context, change models.AuthzChange)
+	PublishAuthzChanged(ctx context.Context, notice AuthzNotice)
 }
 
 type noopAuthzPublisher struct{}
 
-func (noopAuthzPublisher) PublishAuthzChanged(context.Context, models.AuthzChange) {}
+func (noopAuthzPublisher) PublishAuthzChanged(context.Context, AuthzNotice) {}
 
-// AuthzService 负责按 service_id 隔离的 Policy 与图边管理、写入校验及快照同步读取。
+// AuthzService 负责按 service_id 隔离的 Policy 与图边管理、写入校验及快照读取。
 type AuthzService struct {
 	db        *gorm.DB
+	broker    *AuthzBroker
 	publisher AuthzEventPublisher
+}
+
+// Broker 返回基于 PostgreSQL LISTEN/NOTIFY 的变更广播分发器。
+func (s *AuthzService) Broker() *AuthzBroker {
+	return s.broker
 }
 
 // SetPublisher 配置权限变更事件发布器（传入 nil 时退回空实现）。
@@ -50,7 +56,13 @@ func (s *AuthzService) CreatePolicy(ctx context.Context, serviceID string, req *
 	}
 
 	var created models.Policy
-	var change models.AuthzChange
+	notice := AuthzNotice{
+		ServiceID: serviceID,
+		Kind:      authzNoticeKindPolicy,
+		Op:        authzNoticeOpUpsert,
+		Skeleton:  true,
+		Entity:    req.PolicyID,
+	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := validatePolicyGraph(tx, serviceID, req.PolicyID, req.Scopes); err != nil {
 			return err
@@ -65,17 +77,12 @@ func (s *AuthzService) CreatePolicy(ctx context.Context, serviceID string, req *
 		if err := tx.Create(&created).Error; err != nil {
 			return fmt.Errorf("创建策略失败: %w", err)
 		}
-		ch, err := recordAuthzChange(tx, serviceID, models.AuthzKindPolicy, models.AuthzOpUpsert, true, created.PolicyID)
-		if err != nil {
-			return err
-		}
-		change = ch
-		return nil
+		return notifyAuthzChanged(tx, notice)
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.publish(ctx, change)
+	s.publish(ctx, notice)
 	return &created, nil
 }
 
@@ -108,7 +115,13 @@ func (s *AuthzService) ListPolicies(ctx context.Context, serviceID string, req *
 // UpdatePolicy 更新策略（JSON Merge Patch 语义；修改 scopes 时校验 @ 引用存在性与无环）。
 func (s *AuthzService) UpdatePolicy(ctx context.Context, serviceID, policyID string, req *dto.PolicyUpdateRequest) (*models.Policy, error) {
 	var updated models.Policy
-	var change models.AuthzChange
+	notice := AuthzNotice{
+		ServiceID: serviceID,
+		Kind:      authzNoticeKindPolicy,
+		Op:        authzNoticeOpUpsert,
+		Skeleton:  true,
+		Entity:    policyID,
+	}
 	changed := false
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -127,11 +140,9 @@ func (s *AuthzService) UpdatePolicy(ctx context.Context, serviceID, policyID str
 		if err := tx.First(&updated, updated.ID).Error; err != nil {
 			return fmt.Errorf("获取更新后策略失败: %w", err)
 		}
-		ch, err := recordAuthzChange(tx, serviceID, models.AuthzKindPolicy, models.AuthzOpUpsert, true, policyID)
-		if err != nil {
+		if err := notifyAuthzChanged(tx, notice); err != nil {
 			return err
 		}
-		change = ch
 		changed = true
 		return nil
 	})
@@ -139,7 +150,7 @@ func (s *AuthzService) UpdatePolicy(ctx context.Context, serviceID, policyID str
 		return nil, err
 	}
 	if changed {
-		s.publish(ctx, change)
+		s.publish(ctx, notice)
 	}
 	return &updated, nil
 }
@@ -171,7 +182,13 @@ func (s *AuthzService) ListPolicyReferences(ctx context.Context, serviceID, poli
 
 // DeletePolicy 删除策略（若仍被其他策略或关系边引用则拒绝删除，防止断链）。
 func (s *AuthzService) DeletePolicy(ctx context.Context, serviceID, policyID string) error {
-	var change models.AuthzChange
+	notice := AuthzNotice{
+		ServiceID: serviceID,
+		Kind:      authzNoticeKindPolicy,
+		Op:        authzNoticeOpDelete,
+		Skeleton:  true,
+		Entity:    policyID,
+	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		refToken := "@" + policyID
 		var policyCount int64
@@ -201,17 +218,12 @@ func (s *AuthzService) DeletePolicy(ctx context.Context, serviceID, policyID str
 		if res.RowsAffected == 0 {
 			return errs.NotFound("策略不存在")
 		}
-		ch, err := recordAuthzChange(tx, serviceID, models.AuthzKindPolicy, models.AuthzOpDelete, true, policyID)
-		if err != nil {
-			return err
-		}
-		change = ch
-		return nil
+		return notifyAuthzChanged(tx, notice)
 	})
 	if err != nil {
 		return err
 	}
-	s.publish(ctx, change)
+	s.publish(ctx, notice)
 	return nil
 }
 
@@ -245,7 +257,7 @@ func (s *AuthzService) CreateEdge(ctx context.Context, serviceID string, req *dt
 	}
 
 	var rel models.Relationship
-	var change models.AuthzChange
+	notice := edgeNotice(serviceID, authzNoticeOpUpsert, req.Entity)
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := ensurePolicyExistsForRelation(tx, serviceID, req.Relation); err != nil {
 			return err
@@ -260,24 +272,19 @@ func (s *AuthzService) CreateEdge(ctx context.Context, serviceID string, req *dt
 		if err := tx.Create(&rel).Error; err != nil {
 			return fmt.Errorf("创建关系边失败: %w", err)
 		}
-		ch, err := recordAuthzChange(tx, serviceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
-		if err != nil {
-			return err
-		}
-		change = ch
-		return nil
+		return notifyAuthzChanged(tx, notice)
 	})
 	if err != nil {
 		return nil, err
 	}
-	s.publish(ctx, change)
+	s.publish(ctx, notice)
 	return &rel, nil
 }
 
 // UpdateEdge 更新服务内关系边（支持改 relation 或续期/清除 expires_at）。
 func (s *AuthzService) UpdateEdge(ctx context.Context, serviceID string, edgeID uint, req *dto.EdgeUpdateRequest) (*models.Relationship, error) {
 	var rel models.Relationship
-	var change models.AuthzChange
+	var notice AuthzNotice
 	changed := false
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -296,11 +303,10 @@ func (s *AuthzService) UpdateEdge(ctx context.Context, serviceID string, edgeID 
 		if err := tx.First(&rel, rel.ID).Error; err != nil {
 			return fmt.Errorf("获取更新后关系边失败: %w", err)
 		}
-		ch, err := recordAuthzChange(tx, serviceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
-		if err != nil {
+		notice = edgeNotice(serviceID, authzNoticeOpUpsert, rel.Entity)
+		if err := notifyAuthzChanged(tx, notice); err != nil {
 			return err
 		}
-		change = ch
 		changed = true
 		return nil
 	})
@@ -308,14 +314,14 @@ func (s *AuthzService) UpdateEdge(ctx context.Context, serviceID string, edgeID 
 		return nil, err
 	}
 	if changed {
-		s.publish(ctx, change)
+		s.publish(ctx, notice)
 	}
 	return &rel, nil
 }
 
 // DeleteEdgeByID 按主键删除服务内关系边。
 func (s *AuthzService) DeleteEdgeByID(ctx context.Context, serviceID string, edgeID uint) error {
-	var change models.AuthzChange
+	var notice AuthzNotice
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var rel models.Relationship
 		if err := tx.Where("_id = ? AND service_id = ?", edgeID, serviceID).First(&rel).Error; err != nil {
@@ -327,46 +333,32 @@ func (s *AuthzService) DeleteEdgeByID(ctx context.Context, serviceID string, edg
 		if err := tx.Delete(&rel).Error; err != nil {
 			return fmt.Errorf("删除关系边失败: %w", err)
 		}
-		ch, err := recordAuthzChange(tx, serviceID, models.AuthzKindRelationship, models.AuthzOpDelete, isSkeletonEntity(rel.Entity), rel.Entity)
-		if err != nil {
-			return err
-		}
-		change = ch
-		return nil
+		notice = edgeNotice(serviceID, authzNoticeOpDelete, rel.Entity)
+		return notifyAuthzChanged(tx, notice)
 	})
 	if err != nil {
 		return err
 	}
-	s.publish(ctx, change)
+	s.publish(ctx, notice)
 	return nil
 }
 
-// ==================== Aegis 快照预热与增量追平查询 ====================
+// ==================== Aegis 快照预热查询 ====================
 
 // AuthzSnapshot 单个服务的预热数据包（供后续 gRPC AuthzService 暴露给 Aegis）。
 type AuthzSnapshot struct {
-	Seq           uint64
 	Policies      []models.Policy
 	SkeletonEdges []models.Relationship
 	UserEdges     []models.Relationship
 }
 
-// LoadServiceSnapshot 读取单服务的最新水位、策略与骨架边；
+// LoadServiceSnapshot 读取单服务的策略与骨架边；
 // 当 prewarmUserLimit > 0 且未过期 user:* 边数不超过阈值时一并返回供启动预热。
 func (s *AuthzService) LoadServiceSnapshot(ctx context.Context, serviceID string, prewarmUserLimit int64) (*AuthzSnapshot, error) {
 	now := time.Now().UTC()
 	var snap AuthzSnapshot
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var maxSeq uint64
-		if err := tx.Model(&models.AuthzChange{}).
-			Where("service_id = ?", serviceID).
-			Select("COALESCE(MAX(seq), 0)").
-			Scan(&maxSeq).Error; err != nil {
-			return fmt.Errorf("查询权限同步水位失败: %w", err)
-		}
-		snap.Seq = maxSeq
-
 		if err := tx.Where("service_id = ?", serviceID).Order("_id ASC").Find(&snap.Policies).Error; err != nil {
 			return fmt.Errorf("预热策略失败: %w", err)
 		}
@@ -412,54 +404,23 @@ func (s *AuthzService) LoadUserEdges(ctx context.Context, serviceID, entity stri
 	return rels, nil
 }
 
-// ListChanges 读取指定服务 seq > afterSeq 的增量同步流水；若 afterSeq 已被清理则返回 needReload=true。
-func (s *AuthzService) ListChanges(ctx context.Context, serviceID string, afterSeq uint64, limit int) ([]models.AuthzChange, bool, error) {
-	if limit <= 0 {
-		limit = 1000
-	}
-	var minSeq uint64
-	if err := s.db.WithContext(ctx).Model(&models.AuthzChange{}).
-		Where("service_id = ?", serviceID).
-		Select("COALESCE(MIN(seq), 0)").
-		Scan(&minSeq).Error; err != nil {
-		return nil, false, fmt.Errorf("检查同步水位边界失败: %w", err)
-	}
-	if minSeq > 0 && afterSeq > 0 && afterSeq+1 < minSeq {
-		return nil, true, nil
-	}
-
-	var changes []models.AuthzChange
-	if err := s.db.WithContext(ctx).
-		Where("service_id = ? AND seq > ?", serviceID, afterSeq).
-		Order("seq ASC").
-		Limit(limit).
-		Find(&changes).Error; err != nil {
-		return nil, false, fmt.Errorf("拉取权限增量流水失败: %w", err)
-	}
-	return changes, false, nil
-}
-
 // ==================== 内部辅助与校验 ====================
 
-func (s *AuthzService) publish(ctx context.Context, change models.AuthzChange) {
+func (s *AuthzService) publish(ctx context.Context, notice AuthzNotice) {
 	if s.publisher == nil {
 		return
 	}
-	s.publisher.PublishAuthzChanged(ctx, change)
+	s.publisher.PublishAuthzChanged(ctx, notice)
 }
 
-func recordAuthzChange(tx *gorm.DB, serviceID string, kind, op int16, isSkeleton bool, entityKey string) (models.AuthzChange, error) {
-	ch := models.AuthzChange{
-		ServiceID:  serviceID,
-		Kind:       kind,
-		Op:         op,
-		IsSkeleton: isSkeleton,
-		EntityKey:  entityKey,
+func edgeNotice(serviceID, op, entity string) AuthzNotice {
+	return AuthzNotice{
+		ServiceID: serviceID,
+		Kind:      authzNoticeKindEdge,
+		Op:        op,
+		Skeleton:  isSkeletonEntity(entity),
+		Entity:    entity,
 	}
-	if err := tx.Create(&ch).Error; err != nil {
-		return models.AuthzChange{}, fmt.Errorf("写入权限同步水位失败: %w", err)
-	}
-	return ch, nil
 }
 
 func ensurePolicyExistsForRelation(tx *gorm.DB, serviceID, relation string) error {

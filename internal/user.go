@@ -413,11 +413,11 @@ func (s *UserService) DeleteGroup(ctx context.Context, groupID string) error {
 			return fmt.Errorf("删除组关联边失败: %w", err)
 		}
 		for _, r := range memberRels {
-			if _, err := recordAuthzChange(tx, group.ServiceID, models.AuthzKindRelationship, models.AuthzOpDelete, isSkeletonEntity(r.Entity), r.Entity); err != nil {
+			if err := notifyAuthzChanged(tx, edgeNotice(group.ServiceID, authzNoticeOpDelete, r.Entity)); err != nil {
 				return err
 			}
 		}
-		if _, err := recordAuthzChange(tx, group.ServiceID, models.AuthzKindRelationship, models.AuthzOpDelete, true, groupNode); err != nil {
+		if err := notifyAuthzChanged(tx, edgeNotice(group.ServiceID, authzNoticeOpDelete, groupNode)); err != nil {
 			return err
 		}
 		if err := tx.Where("group_id = ?", groupID).Delete(&models.Group{}).Error; err != nil {
@@ -463,7 +463,7 @@ func (s *UserService) SetGroupMembers(ctx context.Context, req *dto.GroupMemberR
 			affected[entity] = struct{}{}
 		}
 		for entity := range affected {
-			if _, err := recordAuthzChange(tx, group.ServiceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(entity), entity); err != nil {
+			if err := notifyAuthzChanged(tx, edgeNotice(group.ServiceID, authzNoticeOpUpsert, entity)); err != nil {
 				return err
 			}
 		}

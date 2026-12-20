@@ -93,8 +93,7 @@ func (s *ResourceService) CreateRelationship(ctx context.Context, req *dto.Relat
 		if err := tx.Create(rel).Error; err != nil {
 			return fmt.Errorf("创建关系失败: %w", err)
 		}
-		_, err := recordAuthzChange(tx, rel.ServiceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
-		return err
+		return notifyAuthzChanged(tx, edgeNotice(rel.ServiceID, authzNoticeOpUpsert, rel.Entity))
 	})
 	if err != nil {
 		return nil, err
@@ -115,8 +114,7 @@ func (s *ResourceService) DeleteRelationship(ctx context.Context, req *dto.Relat
 			return fmt.Errorf("删除关系失败: %w", res.Error)
 		}
 		if res.RowsAffected > 0 {
-			_, err := recordAuthzChange(tx, req.ServiceID, models.AuthzKindRelationship, models.AuthzOpDelete, isSkeletonEntity(entity), entity)
-			return err
+			return notifyAuthzChanged(tx, edgeNotice(req.ServiceID, authzNoticeOpDelete, entity))
 		}
 		return nil
 	})
@@ -187,8 +185,7 @@ func (s *ResourceService) UpdateRelationship(ctx context.Context, req *dto.Relat
 		if err := tx.First(&rel, rel.ID).Error; err != nil {
 			return fmt.Errorf("获取更新后的关系失败: %w", err)
 		}
-		_, err := recordAuthzChange(tx, rel.ServiceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
-		return err
+		return notifyAuthzChanged(tx, edgeNotice(rel.ServiceID, authzNoticeOpUpsert, rel.Entity))
 	})
 	if err != nil {
 		return nil, err
@@ -257,8 +254,7 @@ func (s *ResourceService) CreateAppServiceRelationship(ctx context.Context, appI
 		if err := tx.Create(rel).Error; err != nil {
 			return fmt.Errorf("创建关系失败: %w", err)
 		}
-		_, err := recordAuthzChange(tx, rel.ServiceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
-		return err
+		return notifyAuthzChanged(tx, edgeNotice(rel.ServiceID, authzNoticeOpUpsert, rel.Entity))
 	})
 	if err != nil {
 		return nil, err
@@ -305,8 +301,7 @@ func (s *ResourceService) UpdateAppServiceRelationship(ctx context.Context, appI
 		if err := tx.First(&rel, rel.ID).Error; err != nil {
 			return fmt.Errorf("获取更新后的关系失败: %w", err)
 		}
-		_, err := recordAuthzChange(tx, rel.ServiceID, models.AuthzKindRelationship, models.AuthzOpUpsert, isSkeletonEntity(rel.Entity), rel.Entity)
-		return err
+		return notifyAuthzChanged(tx, edgeNotice(rel.ServiceID, authzNoticeOpUpsert, rel.Entity))
 	})
 	if err != nil {
 		return nil, err
@@ -330,7 +325,6 @@ func (s *ResourceService) DeleteAppServiceRelationship(ctx context.Context, appI
 		if err := tx.Delete(&rel).Error; err != nil {
 			return fmt.Errorf("删除关系失败: %w", err)
 		}
-		_, err := recordAuthzChange(tx, serviceID, models.AuthzKindRelationship, models.AuthzOpDelete, isSkeletonEntity(rel.Entity), rel.Entity)
-		return err
+		return notifyAuthzChanged(tx, edgeNotice(serviceID, authzNoticeOpDelete, rel.Entity))
 	})
 }
