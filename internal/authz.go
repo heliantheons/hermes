@@ -112,35 +112,12 @@ func (s *AuthzService) UpdatePolicy(ctx context.Context, serviceID, policyID str
 	changed := false
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("service_id = ? AND policy_id = ?", serviceID, policyID).First(&updated).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return errs.NotFound("策略不存在")
-			}
-			return fmt.Errorf("查询策略失败: %w", err)
+		if err := loadPolicyForUpdate(tx, serviceID, policyID, &updated); err != nil {
+			return err
 		}
-
-		updates := patch.Collect(
-			patch.Field("name", req.Name),
-			patch.Field("description", req.Description),
-		)
-		if req.Name.IsPresent() && !req.Name.IsNull() && strings.TrimSpace(req.Name.Value()) == "" {
-			return errs.Invalid("策略名称不能为空")
-		}
-		if req.Scopes.IsPresent() {
-			if req.Scopes.IsNull() {
-				return errs.Invalid("scopes 不能为 null")
-			}
-			scopes := req.Scopes.Value()
-			if err := validatePolicyScopes(scopes); err != nil {
-				return err
-			}
-			if err := validatePolicyGraph(tx, serviceID, policyID, scopes); err != nil {
-				return err
-			}
-			updates["scopes"] = models.StringArray(scopes)
-		}
-		if len(updates) == 0 {
-			return nil
+		updates, err := buildPolicyUpdates(tx, serviceID, policyID, req)
+		if err != nil || len(updates) == 0 {
+			return err
 		}
 
 		updates["updated_at"] = time.Now().UTC()
@@ -304,40 +281,12 @@ func (s *AuthzService) UpdateEdge(ctx context.Context, serviceID string, edgeID 
 	changed := false
 
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("_id = ? AND service_id = ?", edgeID, serviceID).First(&rel).Error; err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return errs.NotFound("关系边不存在")
-			}
-			return fmt.Errorf("查询关系边失败: %w", err)
+		if err := loadEdgeForUpdate(tx, serviceID, edgeID, &rel); err != nil {
+			return err
 		}
-
-		updates := make(map[string]any, 3)
-		if req.Relation.IsPresent() {
-			if req.Relation.IsNull() {
-				return errs.Invalid("relation 不能为空")
-			}
-			newRel := req.Relation.Value()
-			if err := validateRelationName(newRel); err != nil {
-				return err
-			}
-			if err := ensurePolicyExistsForRelation(tx, serviceID, newRel); err != nil {
-				return err
-			}
-			updates["relation"] = newRel
-		}
-		if req.ExpiresAt.IsPresent() {
-			if req.ExpiresAt.IsNull() {
-				updates["expires_at"] = nil
-			} else {
-				exp, err := time.Parse(time.RFC3339, req.ExpiresAt.Value())
-				if err != nil {
-					return errs.Invalidf("解析过期时间失败: %v", err)
-				}
-				updates["expires_at"] = exp
-			}
-		}
-		if len(updates) == 0 {
-			return nil
+		updates, err := buildEdgeUpdates(tx, serviceID, req)
+		if err != nil || len(updates) == 0 {
+			return err
 		}
 
 		updates["updated_at"] = time.Now().UTC()
@@ -672,4 +621,79 @@ func hasAuthzWhitespace(s string) bool {
 
 func isSkeletonEntity(entity string) bool {
 	return !strings.HasPrefix(entity, "user:")
+}
+
+func loadPolicyForUpdate(tx *gorm.DB, serviceID, policyID string, dst *models.Policy) error {
+	if err := tx.Where("service_id = ? AND policy_id = ?", serviceID, policyID).First(dst).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errs.NotFound("策略不存在")
+		}
+		return fmt.Errorf("查询策略失败: %w", err)
+	}
+	return nil
+}
+
+func buildPolicyUpdates(tx *gorm.DB, serviceID, policyID string, req *dto.PolicyUpdateRequest) (map[string]any, error) {
+	updates := patch.Collect(
+		patch.Field("name", req.Name),
+		patch.Field("description", req.Description),
+	)
+	if req.Name.IsPresent() && !req.Name.IsNull() && strings.TrimSpace(req.Name.Value()) == "" {
+		return nil, errs.Invalid("策略名称不能为空")
+	}
+	if !req.Scopes.IsPresent() {
+		return updates, nil
+	}
+	if req.Scopes.IsNull() {
+		return nil, errs.Invalid("scopes 不能为 null")
+	}
+	scopes := req.Scopes.Value()
+	if err := validatePolicyScopes(scopes); err != nil {
+		return nil, err
+	}
+	if err := validatePolicyGraph(tx, serviceID, policyID, scopes); err != nil {
+		return nil, err
+	}
+	updates["scopes"] = models.StringArray(scopes)
+	return updates, nil
+}
+
+func loadEdgeForUpdate(tx *gorm.DB, serviceID string, edgeID uint, dst *models.Relationship) error {
+	if err := tx.Where("_id = ? AND service_id = ?", edgeID, serviceID).First(dst).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errs.NotFound("关系边不存在")
+		}
+		return fmt.Errorf("查询关系边失败: %w", err)
+	}
+	return nil
+}
+
+func buildEdgeUpdates(tx *gorm.DB, serviceID string, req *dto.EdgeUpdateRequest) (map[string]any, error) {
+	updates := make(map[string]any, 3)
+	if req.Relation.IsPresent() {
+		if req.Relation.IsNull() {
+			return nil, errs.Invalid("relation 不能为空")
+		}
+		newRel := req.Relation.Value()
+		if err := validateRelationName(newRel); err != nil {
+			return nil, err
+		}
+		if err := ensurePolicyExistsForRelation(tx, serviceID, newRel); err != nil {
+			return nil, err
+		}
+		updates["relation"] = newRel
+	}
+	if !req.ExpiresAt.IsPresent() {
+		return updates, nil
+	}
+	if req.ExpiresAt.IsNull() {
+		updates["expires_at"] = nil
+		return updates, nil
+	}
+	exp, err := time.Parse(time.RFC3339, req.ExpiresAt.Value())
+	if err != nil {
+		return nil, errs.Invalidf("解析过期时间失败: %v", err)
+	}
+	updates["expires_at"] = exp
+	return updates, nil
 }

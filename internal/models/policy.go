@@ -113,34 +113,47 @@ func parsePGArray(raw string) (StringArray, error) {
 
 func readPGArrayElem(s string, start int) (string, int, error) {
 	if s[start] == '"' {
-		var b strings.Builder
-		i := start + 1
-		for i < len(s) {
-			ch := s[i]
-			if ch == '\\' {
-				if i+1 >= len(s) {
-					return "", 0, fmt.Errorf("unterminated escape in postgres array")
-				}
-				b.WriteByte(s[i+1])
-				i += 2
-				continue
-			}
-			if ch == '"' {
-				i++
-				if i < len(s) {
-					if s[i] != ',' {
-						return "", 0, fmt.Errorf("expected comma after quoted element at %d", i)
-					}
-					i++
-				}
-				return b.String(), i, nil
-			}
-			b.WriteByte(ch)
-			i++
-		}
-		return "", 0, fmt.Errorf("unterminated quoted element in postgres array")
+		return readQuotedPGArrayElem(s, start)
 	}
+	elem, next := readUnquotedPGArrayElem(s, start)
+	return elem, next, nil
+}
 
+func readQuotedPGArrayElem(s string, start int) (string, int, error) {
+	var b strings.Builder
+	for i := start + 1; i < len(s); i++ {
+		ch := s[i]
+		if ch == '\\' {
+			if i+1 >= len(s) {
+				return "", 0, fmt.Errorf("unterminated escape in postgres array")
+			}
+			b.WriteByte(s[i+1])
+			i++
+			continue
+		}
+		if ch == '"' {
+			next, err := skipPGArrayComma(s, i+1)
+			if err != nil {
+				return "", 0, err
+			}
+			return b.String(), next, nil
+		}
+		b.WriteByte(ch)
+	}
+	return "", 0, fmt.Errorf("unterminated quoted element in postgres array")
+}
+
+func skipPGArrayComma(s string, pos int) (int, error) {
+	if pos >= len(s) {
+		return pos, nil
+	}
+	if s[pos] != ',' {
+		return 0, fmt.Errorf("expected comma after quoted element at %d", pos)
+	}
+	return pos + 1, nil
+}
+
+func readUnquotedPGArrayElem(s string, start int) (string, int) {
 	end := start
 	for end < len(s) && s[end] != ',' {
 		end++
@@ -149,5 +162,5 @@ func readPGArrayElem(s string, start int) (string, int, error) {
 	if end < len(s) && s[end] == ',' {
 		end++
 	}
-	return elem, end, nil
+	return elem, end
 }
