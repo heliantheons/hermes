@@ -22,10 +22,6 @@ type AuthzEventPublisher interface {
 	PublishAuthzChanged(ctx context.Context, notice AuthzNotice)
 }
 
-type noopAuthzPublisher struct{}
-
-func (noopAuthzPublisher) PublishAuthzChanged(context.Context, AuthzNotice) {}
-
 // AuthzService 负责按 service_id 隔离的 Policy 与图边管理、写入校验及快照读取。
 type AuthzService struct {
 	db        *gorm.DB
@@ -38,12 +34,8 @@ func (s *AuthzService) Broker() *AuthzBroker {
 	return s.broker
 }
 
-// SetPublisher 配置权限变更事件发布器（传入 nil 时退回空实现）。
+// SetPublisher 配置权限变更事件发布器（nil 表示不发布外部事件）。
 func (s *AuthzService) SetPublisher(pub AuthzEventPublisher) {
-	if pub == nil {
-		s.publisher = noopAuthzPublisher{}
-		return
-	}
 	s.publisher = pub
 }
 

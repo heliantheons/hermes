@@ -177,14 +177,6 @@ func (h *Handler) DeleteEdge(c *gin.Context) {
 }
 
 func writeAuthzHTTPError(c *gin.Context, err error) {
-	switch {
-	case errs.IsKind(err, errs.KindInvalid):
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	case errs.IsKind(err, errs.KindNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errs.IsKind(err, errs.KindConflict):
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-	}
+	e := errs.From(err)
+	c.JSON(e.HTTPStatus(), gin.H{"error": e.PublicMessage()})
 }
