@@ -393,12 +393,32 @@ func (s *UserService) UpdateGroup(ctx context.Context, groupID string, req *dto.
 	return s.db.WithContext(ctx).Model(&models.Group{}).Where("group_id = ?", groupID).Updates(updates).Error
 }
 
-// DeleteGroup 删除组（级联删除成员关系）
+// DeleteGroup 删除组（级联删除成员关系与组出边）
 func (s *UserService) DeleteGroup(ctx context.Context, groupID string) error {
+	groupNode := models.FormatEntity("group", groupID)
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("object_type = ? AND object_id = ? AND relation = ?", "group", groupID, "member").
+		var group models.Group
+		if err := tx.Where("group_id = ?", groupID).First(&group).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil
+			}
+			return fmt.Errorf("查询组失败: %w", err)
+		}
+		var memberRels []models.Relationship
+		if err := tx.Where("service_id = ? AND target = ?", group.ServiceID, groupNode).Find(&memberRels).Error; err != nil {
+			return fmt.Errorf("查询组成员关系失败: %w", err)
+		}
+		if err := tx.Where("service_id = ? AND (target = ? OR entity = ?)", group.ServiceID, groupNode, groupNode).
 			Delete(&models.Relationship{}).Error; err != nil {
-			return fmt.Errorf("删除组成员关系失败: %w", err)
+			return fmt.Errorf("删除组关联边失败: %w", err)
+		}
+		for _, r := range memberRels {
+			if err := notifyAuthzChanged(tx, edgeNotice(group.ServiceID, authzNoticeOpDelete, r.Entity)); err != nil {
+				return err
+			}
+		}
+		if err := notifyAuthzChanged(tx, edgeNotice(group.ServiceID, authzNoticeOpDelete, groupNode)); err != nil {
+			return err
 		}
 		if err := tx.Where("group_id = ?", groupID).Delete(&models.Group{}).Error; err != nil {
 			return fmt.Errorf("删除组失败: %w", err)
@@ -413,24 +433,38 @@ func (s *UserService) SetGroupMembers(ctx context.Context, req *dto.GroupMemberR
 	if err != nil {
 		return fmt.Errorf("组不存在: %w", err)
 	}
+	groupNode := models.FormatEntity("group", req.GroupID)
 
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("service_id = ? AND object_type = ? AND object_id = ? AND relation = ?",
-			group.ServiceID, "group", req.GroupID, "member").
+		var oldRels []models.Relationship
+		if err := tx.Where("service_id = ? AND target = ? AND relation = ?", group.ServiceID, groupNode, "member").
+			Find(&oldRels).Error; err != nil {
+			return fmt.Errorf("查询旧组成员失败: %w", err)
+		}
+		if err := tx.Where("service_id = ? AND target = ? AND relation = ?", group.ServiceID, groupNode, "member").
 			Delete(&models.Relationship{}).Error; err != nil {
 			return fmt.Errorf("清空组成员失败: %w", err)
 		}
+		affected := make(map[string]struct{}, len(oldRels)+len(req.UserIDs))
+		for _, r := range oldRels {
+			affected[r.Entity] = struct{}{}
+		}
 		for _, uid := range req.UserIDs {
+			entity := models.FormatEntity("user", uid)
 			rel := &models.Relationship{
-				ServiceID:   group.ServiceID,
-				SubjectType: "user",
-				SubjectID:   uid,
-				Relation:    "member",
-				ObjectType:  "group",
-				ObjectID:    req.GroupID,
+				ServiceID: group.ServiceID,
+				Entity:    entity,
+				Relation:  "member",
+				Target:    groupNode,
 			}
 			if err := tx.Create(rel).Error; err != nil {
 				return fmt.Errorf("添加组成员失败: %w", err)
+			}
+			affected[entity] = struct{}{}
+		}
+		for entity := range affected {
+			if err := notifyAuthzChanged(tx, edgeNotice(group.ServiceID, authzNoticeOpUpsert, entity)); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -439,15 +473,17 @@ func (s *UserService) SetGroupMembers(ctx context.Context, req *dto.GroupMemberR
 
 // GetGroupMembers 获取组成员列表
 func (s *UserService) GetGroupMembers(ctx context.Context, groupID string) ([]string, error) {
+	groupNode := models.FormatEntity("group", groupID)
 	var rels []models.Relationship
 	if err := s.db.WithContext(ctx).
-		Where("object_type = ? AND object_id = ? AND relation = ? AND subject_type = ?", "group", groupID, "member", "user").
+		Where("target = ? AND relation = ? AND starts_with(entity, 'user:')", groupNode, "member").
 		Find(&rels).Error; err != nil {
 		return nil, fmt.Errorf("获取组成员失败: %w", err)
 	}
 	userIDs := make([]string, 0, len(rels))
 	for _, r := range rels {
-		userIDs = append(userIDs, r.SubjectID)
+		_, uid := models.SplitEntity(r.Entity)
+		userIDs = append(userIDs, uid)
 	}
 	return userIDs, nil
 }

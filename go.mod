@@ -10,6 +10,7 @@ require (
 	github.com/heliantheons/common v0.0.6
 	github.com/heliantheons/common/crypto/kdf v0.1.0
 	github.com/heliantheons/common/crypto/symmetric v0.1.0
+	github.com/jackc/pgx/v5 v5.6.0
 	google.golang.org/grpc v1.83.0
 	google.golang.org/protobuf v1.36.11
 	gorm.io/gorm v1.30.0
@@ -49,7 +50,6 @@ require (
 	github.com/heliantheons/aegis-go/service v0.0.3 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/pgx/v5 v5.6.0 // indirect
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jinzhu/now v1.1.5 // indirect

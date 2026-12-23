@@ -80,14 +80,16 @@ type RelationshipResponse struct {
 }
 
 func NewRelationshipResponse(r *models.Relationship) RelationshipResponse {
+	subType, subID := models.SplitEntity(r.Entity)
+	objType, objID := models.SplitEntity(r.Target)
 	resp := RelationshipResponse{
 		RelationshipID: r.ID,
 		ServiceID:      r.ServiceID,
-		SubjectType:    r.SubjectType,
-		SubjectID:      r.SubjectID,
+		SubjectType:    subType,
+		SubjectID:      subID,
 		Relation:       r.Relation,
-		ObjectType:     r.ObjectType,
-		ObjectID:       r.ObjectID,
+		ObjectType:     objType,
+		ObjectID:       objID,
 		CreatedAt:      FormatTime(r.CreatedAt),
 	}
 	if r.ExpiresAt != nil {

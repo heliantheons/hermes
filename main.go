@@ -45,6 +45,9 @@ func main() {
 	if err != nil {
 		logger.Fatalf("初始化 Hermes 失败: %v", err)
 	}
+	if db.Name() == "postgres" {
+		go services.Authz.Broker().RunPGListener(context.Background(), hermesconfig.Cfg().GetString("db.url"))
+	}
 
 	grpcServer, lis, err := newGRPCServer(services)
 	if err != nil {
@@ -181,6 +184,27 @@ func startHTTP(services *hermes.Services) {
 			relationships.POST("", adminRelation, handler.CreateRelationship)
 			relationships.PATCH("", adminRelation, handler.UpdateRelationship)
 			relationships.DELETE("", adminRelation, handler.DeleteRelationship)
+		}
+
+		serviceAuthz := api.Group("/services/:service_id")
+		{
+			policies := serviceAuthz.Group("/policies")
+			{
+				policies.GET("", handler.ListPolicies)
+				policies.POST("", adminRelation, handler.CreatePolicy)
+				policies.GET("/:policy_id", handler.GetPolicy)
+				policies.PATCH("/:policy_id", adminRelation, handler.UpdatePolicy)
+				policies.DELETE("/:policy_id", adminRelation, handler.DeletePolicy)
+				policies.GET("/:policy_id/references", handler.ListPolicyReferences)
+			}
+
+			edges := serviceAuthz.Group("/edges")
+			{
+				edges.GET("", handler.ListEdges)
+				edges.POST("", adminRelation, handler.CreateEdge)
+				edges.PATCH("/:edge_id", adminRelation, handler.UpdateEdge)
+				edges.DELETE("/:edge_id", adminRelation, handler.DeleteEdge)
+			}
 		}
 
 		groups := api.Group("/groups")
