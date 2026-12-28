@@ -110,29 +110,7 @@ func (s *userServiceServer) CreateUser(ctx context.Context, req *hermesv1.Create
 }
 
 func (s *userServiceServer) PatchUser(ctx context.Context, req *hermesv1.PatchUserRequest) (*hermesv1.User, error) {
-	updates := make(map[string]any)
-	if req.Nickname != nil {
-		updates["nickname"] = *req.Nickname
-	}
-	if req.Picture != nil {
-		updates["picture"] = *req.Picture
-	}
-	if req.Email != nil {
-		updates["email"] = *req.Email
-	}
-	if req.Phone != nil {
-		updates["phone"] = *req.Phone
-	}
-	if req.Status != nil {
-		updates["status"] = *req.Status
-	}
-	if req.PasswordHash != nil {
-		updates["password_hash"] = req.GetPasswordHash()
-	}
-	if req.LastLoginAt != nil {
-		updates["last_login_at"] = req.GetLastLoginAt().AsTime()
-	}
-
+	updates := buildUserPatchUpdates(req)
 	if len(updates) > 0 {
 		if err := s.svc.PatchUser(ctx, req.GetOpenid(), updates); err != nil {
 			return nil, toStatus(err)
@@ -520,6 +498,35 @@ func userCredentialListToProto(creds []models.UserCredential) *hermesv1.UserCred
 		out = append(out, userCredentialToProto(&creds[i]))
 	}
 	return &hermesv1.UserCredentialList{Credentials: out}
+}
+
+func buildUserPatchUpdates(req *hermesv1.PatchUserRequest) map[string]any {
+	updates := make(map[string]any)
+	if req.Nickname != nil {
+		updates["nickname"] = *req.Nickname
+	}
+	if req.Picture != nil {
+		updates["picture"] = *req.Picture
+	}
+	if req.Email != nil {
+		updates["email"] = *req.Email
+	}
+	if req.EmailVerified != nil {
+		updates["email_verified"] = *req.EmailVerified
+	}
+	if req.Phone != nil {
+		updates["phone"] = *req.Phone
+	}
+	if req.Status != nil {
+		updates["status"] = *req.Status
+	}
+	if req.PasswordHash != nil {
+		updates["password_hash"] = req.GetPasswordHash()
+	}
+	if req.LastLoginAt != nil {
+		updates["last_login_at"] = req.GetLastLoginAt().AsTime()
+	}
+	return updates
 }
 
 func ptrOrEmpty(p *string) string {

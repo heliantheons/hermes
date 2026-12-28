@@ -115,6 +115,7 @@ message PatchUserRequest {
   optional string password_hash = 6;
   optional google.protobuf.Timestamp last_login_at = 7;
   optional string phone = 8;
+  optional bool email_verified = 9;
 }
 
 // ==================== Identity ====================
