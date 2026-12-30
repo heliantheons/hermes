@@ -212,20 +212,22 @@ CREATE INDEX idx_owner ON t_key (owner_type, owner_id, created_at DESC);
 -- 服务级别的 Challenge 配置（限流等），覆盖全局默认
 
 CREATE TABLE IF NOT EXISTS t_service_challenge_setting (
-    _id          BIGSERIAL PRIMARY KEY,
+    _id           BIGSERIAL PRIMARY KEY,
     -- 业务字段
-    service_id   VARCHAR(32)  NOT NULL,
-    "type"       VARCHAR(64)  NOT NULL,
-    expires_in   INTEGER      NOT NULL DEFAULT 300,
-    limits       JSONB        NOT NULL,
+    service_id    VARCHAR(32)  NOT NULL,
+    "type"        VARCHAR(64)  NOT NULL,
+    channel_types JSONB        NOT NULL,
+    expires_in    INTEGER      NOT NULL DEFAULT 300,
+    limits        JSONB        NOT NULL,
     -- 时间戳
-    created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 COMMENT ON TABLE t_service_challenge_setting IS '服务 Challenge 配置';
 COMMENT ON COLUMN t_service_challenge_setting.service_id IS '服务 ID';
-COMMENT ON COLUMN t_service_challenge_setting."type" IS 'Challenge 类型[:场景]，如 email-code / email-code:login';
+COMMENT ON COLUMN t_service_challenge_setting."type" IS 'Challenge 业务场景（如 staff:verify / user:verify / staff:reset / user:reset / mfa:verify）';
+COMMENT ON COLUMN t_service_challenge_setting.channel_types IS '允许的验证方式枚举列表，如 ["email-code", "webauthn"]';
 COMMENT ON COLUMN t_service_challenge_setting.expires_in IS 'Challenge 有效期（秒）';
 COMMENT ON COLUMN t_service_challenge_setting.limits IS '限流配置，如 {"1m": 1, "24h": 10}';
 

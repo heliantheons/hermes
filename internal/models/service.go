@@ -47,15 +47,16 @@ func (s *Service) GetRequiredIdentities() []string {
 	return identities
 }
 
-// ServiceChallengeSetting 服务 Challenge 配置（按 channel_type 或 channel_type:biz_type 维度）
+// ServiceChallengeSetting 服务 Challenge 配置（按 service_id + type 维度）
 type ServiceChallengeSetting struct {
-	ID        uint       `gorm:"primaryKey;autoIncrement;column:_id" json:"_id"`
-	ServiceID string     `gorm:"column:service_id;size:32;not null;index" json:"service_id"`
-	Type      string     `gorm:"column:type;size:64;not null" json:"type"`
-	ExpiresIn uint       `gorm:"column:expires_in;not null;default:300" json:"expires_in"`
-	Limits    RateLimits `gorm:"column:limits;type:jsonb;serializer:json" json:"limits"`
-	CreatedAt time.Time  `gorm:"column:created_at;not null" json:"created_at"`
-	UpdatedAt time.Time  `gorm:"column:updated_at;not null" json:"updated_at"`
+	ID           uint       `gorm:"primaryKey;autoIncrement;column:_id" json:"_id"`
+	ServiceID    string     `gorm:"column:service_id;size:32;not null;index" json:"service_id"`
+	Type         string     `gorm:"column:type;size:64;not null" json:"type"`
+	ChannelTypes []string   `gorm:"column:channel_types;type:jsonb;serializer:json" json:"channel_types"`
+	ExpiresIn    uint       `gorm:"column:expires_in;not null;default:300" json:"expires_in"`
+	Limits       RateLimits `gorm:"column:limits;type:jsonb;serializer:json" json:"limits"`
+	CreatedAt    time.Time  `gorm:"column:created_at;not null" json:"created_at"`
+	UpdatedAt    time.Time  `gorm:"column:updated_at;not null" json:"updated_at"`
 }
 
 func (ServiceChallengeSetting) TableName() string { return "t_service_challenge_setting" }

@@ -464,13 +464,14 @@ func challengeSettingToProto(cfg *models.ServiceChallengeSetting) *hermesv1.Serv
 		limits[k] = safeInt32(v)
 	}
 	return &hermesv1.ServiceChallengeSetting{
-		Id:        safeUint32(cfg.ID),
-		ServiceId: cfg.ServiceID,
-		Type:      cfg.Type,
-		ExpiresIn: safeUint32(cfg.ExpiresIn),
-		Limits:    limits,
-		CreatedAt: timestamppb.New(cfg.CreatedAt),
-		UpdatedAt: timestamppb.New(cfg.UpdatedAt),
+		Id:           safeUint32(cfg.ID),
+		ServiceId:    cfg.ServiceID,
+		Type:         cfg.Type,
+		ChannelTypes: append([]string(nil), cfg.ChannelTypes...),
+		ExpiresIn:    safeUint32(cfg.ExpiresIn),
+		Limits:       limits,
+		CreatedAt:    timestamppb.New(cfg.CreatedAt),
+		UpdatedAt:    timestamppb.New(cfg.UpdatedAt),
 	}
 }
 

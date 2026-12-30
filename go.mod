@@ -6,7 +6,7 @@ require (
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-json-experiment/json v0.0.0-20260214004413-d219187c3433
 	github.com/heliantheons/aegis-go/guard v0.0.3
-	github.com/heliantheons/aegis-go/utilities v0.0.3
+	github.com/heliantheons/aegis-go/utilities v0.0.7
 	github.com/heliantheons/common v0.0.6
 	github.com/heliantheons/common/crypto/kdf v0.1.0
 	github.com/heliantheons/common/crypto/symmetric v0.1.0

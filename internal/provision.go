@@ -10,6 +10,7 @@ import (
 	"github.com/go-json-experiment/json"
 	"gorm.io/gorm"
 
+	tokendef "github.com/heliantheons/aegis-go/utilities/token"
 	"github.com/heliantheons/common/filter"
 	"github.com/heliantheons/common/helpers"
 	"github.com/heliantheons/common/pagination"
@@ -22,8 +23,9 @@ import (
 // ==================== Domain 相关 ====================
 
 var (
-	ErrDomainAlreadyExists = errors.New("域已存在")
-	ErrInvalidDomain       = errors.New("域参数无效")
+	ErrDomainAlreadyExists     = errors.New("域已存在")
+	ErrInvalidDomain           = errors.New("域参数无效")
+	ErrInvalidChallengeSetting = errors.New("challenge 配置参数无效")
 )
 
 func validateDomainName(name string) (string, error) {
@@ -643,16 +645,44 @@ func (s *ProvisionService) ListServiceChallengeSettings(ctx context.Context, ser
 	return settings, nil
 }
 
+func validateChannelTypes(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("%w: channel_types 不能为空", ErrInvalidChallengeSetting)
+	}
+	seen := make(map[string]struct{}, len(raw))
+	normalized := make([]string, 0, len(raw))
+	for _, item := range raw {
+		ch := strings.TrimSpace(item)
+		if !tokendef.ChannelType(ch).IsValid() {
+			return nil, fmt.Errorf("%w: 不支持的 channel_type %q", ErrInvalidChallengeSetting, item)
+		}
+		if _, dup := seen[ch]; dup {
+			return nil, fmt.Errorf("%w: 重复的 channel_type %q", ErrInvalidChallengeSetting, ch)
+		}
+		seen[ch] = struct{}{}
+		normalized = append(normalized, ch)
+	}
+	return normalized, nil
+}
+
 // CreateServiceChallengeSetting 创建服务 Challenge 配置
 func (s *ProvisionService) CreateServiceChallengeSetting(ctx context.Context, serviceID string, req *dto.ServiceChallengeSettingCreateRequest) (*models.ServiceChallengeSetting, error) {
 	if _, err := s.GetService(ctx, serviceID); err != nil {
 		return nil, err
 	}
+	channelTypes, err := validateChannelTypes(req.ChannelTypes)
+	if err != nil {
+		return nil, err
+	}
 	setting := &models.ServiceChallengeSetting{
-		ServiceID: serviceID,
-		Type:      req.Type,
-		ExpiresIn: req.ExpiresIn,
-		Limits:    req.Limits,
+		ServiceID:    serviceID,
+		Type:         strings.TrimSpace(req.Type),
+		ChannelTypes: channelTypes,
+		ExpiresIn:    req.ExpiresIn,
+		Limits:       req.Limits,
+	}
+	if setting.Type == "" {
+		return nil, fmt.Errorf("%w: type 不能为空", ErrInvalidChallengeSetting)
 	}
 	if setting.ExpiresIn == 0 {
 		setting.ExpiresIn = 300
@@ -668,6 +698,16 @@ func (s *ProvisionService) UpdateServiceChallengeSetting(ctx context.Context, se
 	updates := patch.Collect(
 		patch.Field("expires_in", req.ExpiresIn),
 	)
+	if req.ChannelTypes.IsPresent() {
+		if req.ChannelTypes.IsNull() {
+			return fmt.Errorf("%w: channel_types 不能为空", ErrInvalidChallengeSetting)
+		}
+		channelTypes, err := validateChannelTypes(req.ChannelTypes.Value())
+		if err != nil {
+			return err
+		}
+		updates["channel_types"] = channelTypes
+	}
 	if req.Limits.IsPresent() {
 		if req.Limits.IsNull() {
 			updates["limits"] = nil

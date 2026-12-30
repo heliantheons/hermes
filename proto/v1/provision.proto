@@ -291,4 +291,5 @@ message ServiceChallengeSetting {
   map<string, int32> limits = 5;
   google.protobuf.Timestamp created_at = 6;
   google.protobuf.Timestamp updated_at = 7;
+  repeated string channel_types = 8;
 }
