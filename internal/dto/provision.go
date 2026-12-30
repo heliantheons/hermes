@@ -187,35 +187,39 @@ func NewDomainIDPConfigResponse(c *models.DomainIDPConfig) DomainIDPConfigRespon
 
 // ServiceChallengeSettingCreateRequest 创建服务 Challenge 配置请求
 type ServiceChallengeSettingCreateRequest struct {
-	Type      string            `json:"type" binding:"required"`
-	ExpiresIn uint              `json:"expires_in"`
-	Limits    models.RateLimits `json:"limits"`
+	Type         string            `json:"type" binding:"required"`
+	ChannelTypes []string          `json:"channel_types" binding:"required,min=1"`
+	ExpiresIn    uint              `json:"expires_in"`
+	Limits       models.RateLimits `json:"limits"`
 }
 
 // ServiceChallengeSettingUpdateRequest 更新服务 Challenge 配置请求（JSON Merge Patch 语义）
 type ServiceChallengeSettingUpdateRequest struct {
-	ExpiresIn patch.Optional[uint]              `json:"expires_in"`
-	Limits    patch.Optional[models.RateLimits] `json:"limits"`
+	ChannelTypes patch.Optional[[]string]          `json:"channel_types"`
+	ExpiresIn    patch.Optional[uint]              `json:"expires_in"`
+	Limits       patch.Optional[models.RateLimits] `json:"limits"`
 }
 
 // ServiceChallengeSettingResponse 服务 Challenge 配置
 type ServiceChallengeSettingResponse struct {
-	ServiceID string            `json:"service_id"`
-	Type      string            `json:"type"`
-	ExpiresIn uint              `json:"expires_in"`
-	Limits    models.RateLimits `json:"limits,omitempty"`
-	CreatedAt string            `json:"created_at"`
-	UpdatedAt string            `json:"updated_at"`
+	ServiceID    string            `json:"service_id"`
+	Type         string            `json:"type"`
+	ChannelTypes []string          `json:"channel_types"`
+	ExpiresIn    uint              `json:"expires_in"`
+	Limits       models.RateLimits `json:"limits,omitempty"`
+	CreatedAt    string            `json:"created_at"`
+	UpdatedAt    string            `json:"updated_at"`
 }
 
 func NewServiceChallengeSettingResponse(s *models.ServiceChallengeSetting) ServiceChallengeSettingResponse {
 	return ServiceChallengeSettingResponse{
-		ServiceID: s.ServiceID,
-		Type:      s.Type,
-		ExpiresIn: s.ExpiresIn,
-		Limits:    s.Limits,
-		CreatedAt: FormatTime(s.CreatedAt),
-		UpdatedAt: FormatTime(s.UpdatedAt),
+		ServiceID:    s.ServiceID,
+		Type:         s.Type,
+		ChannelTypes: s.ChannelTypes,
+		ExpiresIn:    s.ExpiresIn,
+		Limits:       s.Limits,
+		CreatedAt:    FormatTime(s.CreatedAt),
+		UpdatedAt:    FormatTime(s.UpdatedAt),
 	}
 }
 

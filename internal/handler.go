@@ -791,6 +791,10 @@ func (h *Handler) UpdateServiceChallengeSetting(c *gin.Context) {
 		return
 	}
 	if err := h.provision.UpdateServiceChallengeSetting(c.Request.Context(), serviceID, challengeType, &req); err != nil {
+		if errors.Is(err, ErrInvalidChallengeSetting) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
